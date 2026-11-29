@@ -71,6 +71,10 @@ pytest -q          # uses the DATABASE_URL database, in its own schema
 ruff check .
 ```
 
+## Checkout pricing
+
+Product personalization is optional, defaults to enabled for products, and uses the fee configured in Admin → Settings (₹199 initially). GST is selected from the product's unit price, applied to product and personalization amounts, and shown separately at checkout; shipping is excluded. The initial GST bands are up to ₹2,000 at 3%, above ₹2,000 through ₹10,000 at 5%, and above ₹10,000 at 18%. Admins can edit the bands and add more, keeping the final band open-ended.
+
 ## Razorpay payments
 
 The checkout only uses Razorpay. The API prices product IDs and quantities from the database, creates the provider order for that exact INR total, verifies the payment signature, and fetches the payment from Razorpay before confirming an order. Client-provided prices are rejected.

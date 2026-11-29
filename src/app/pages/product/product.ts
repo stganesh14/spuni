@@ -82,6 +82,12 @@ export class ProductPage {
   protected readonly open = signal<string | null>('details');
   protected readonly added = signal(false);
   protected readonly selectedColorId = signal<number | null>(null);
+  protected readonly personalizationSelected = signal(false);
+  protected readonly personalizationText = signal('');
+  protected readonly personalizationFee = computed(() => this.store.info()?.personalization_fee_paise ?? 19900);
+  protected readonly personalizationInvalid = computed(
+    () => this.personalizationSelected() && !this.personalizationText().trim(),
+  );
   protected readonly colorSelectionRequired = computed(() => {
     const p = this.p();
     return !!p && p.colors.length > 1 && this.selectedColorId() === null;
@@ -135,6 +141,8 @@ export class ProductPage {
         this.active.set(0);
         this.qty.set(1);
         this.selectedColorId.set(p.colors.length === 1 ? p.colors[0].id : null);
+        this.personalizationSelected.set(false);
+        this.personalizationText.set('');
         this.seo.set({
           title: p.meta_title?.replace(/\s*\|\s*SPUNI.*$/i, '') || p.name,
           description: p.meta_description || p.short_description || p.description,
@@ -164,6 +172,7 @@ export class ProductPage {
       });
     });
 
+    this.store.loadInfo().subscribe();
     effect(() => {
       if (this.state().notFound) untracked(() => this.seo.set({ title: 'Product not found' }));
     });
@@ -198,6 +207,15 @@ export class ProductPage {
     this.active.set(0);
   }
 
+  togglePersonalization(selected: boolean): void {
+    this.personalizationSelected.set(selected);
+    if (!selected) this.personalizationText.set('');
+  }
+
+  updatePersonalizationText(value: string): void {
+    this.personalizationText.set(value.slice(0, 60));
+  }
+
   protected selectedColorName(): string | null {
     const p = this.p();
     return p?.colors?.find((color) => color.id === this.selectedColorId())?.name ?? null;
@@ -209,19 +227,33 @@ export class ProductPage {
 
   addToBag(): void {
     const p = this.p();
-    if (!p || p.stock_status === 'out_of_stock' || this.colorSelectionRequired()) return;
-    this.cart.add(p, this.qty(), true, this.selectedColorId(), this.selectedColorName());
+    if (
+      !p || p.stock_status === 'out_of_stock' || this.colorSelectionRequired()
+      || (this.personalizationSelected() && (!p.is_personalizable || this.personalizationInvalid()))
+    ) return;
+    this.cart.add(
+      p,
+      this.qty(),
+      true,
+      this.selectedColorId(),
+      this.selectedColorName(),
+      this.personalizationSelected() ? this.personalizationText().trim() : null,
+    );
     this.added.set(true);
     setTimeout(() => this.added.set(false), 1800);
   }
 
   buyNow(): void {
     const p = this.p();
-    if (!p || p.stock_status === 'out_of_stock' || this.colorSelectionRequired()) return;
-    const alreadyInBag = p.colors.length > 1
-      ? this.cart.has(p.id, this.selectedColorId())
-      : this.cart.has(p.id);
-    if (!alreadyInBag) this.cart.add(p, this.qty(), false, this.selectedColorId(), this.selectedColorName());
+    if (
+      !p || p.stock_status === 'out_of_stock' || this.colorSelectionRequired()
+      || (this.personalizationSelected() && (!p.is_personalizable || this.personalizationInvalid()))
+    ) return;
+    const personalizationText = this.personalizationSelected() ? this.personalizationText().trim() : null;
+    const alreadyInBag = this.cart.has(p.id, this.selectedColorId(), personalizationText);
+    if (!alreadyInBag) {
+      this.cart.add(p, this.qty(), false, this.selectedColorId(), this.selectedColorName(), personalizationText);
+    }
     this.router.navigateByUrl('/checkout');
   }
 

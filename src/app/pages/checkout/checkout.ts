@@ -16,7 +16,7 @@ import { catchError, debounceTime, of, switchMap } from 'rxjs';
 import { Api, apiErrorCode, apiErrorMessage } from '../../core/api/api.service';
 import { Address, CheckoutRequest, PaymentInit, Quote } from '../../core/api/models';
 import { AuthService } from '../../core/auth/auth.service';
-import { CartService } from '../../core/cart/cart.service';
+import { CartService, cartItemKey } from '../../core/cart/cart.service';
 import { StoreService } from '../../core/cart/store.service';
 import { PaymentService, paymentErrorMessage } from '../../core/payments/payment.service';
 import { SeoService } from '../../core/seo/seo.service';
@@ -47,6 +47,7 @@ export class CheckoutPage {
   private readonly toast = inject(ToastService);
   protected readonly auth = inject(AuthService);
   protected readonly cart = inject(CartService);
+  protected readonly cartItemKey = cartItemKey;
   protected readonly store = inject(StoreService);
   private readonly addressForm = viewChild(AddressForm);
 

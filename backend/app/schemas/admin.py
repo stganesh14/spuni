@@ -109,7 +109,7 @@ class ProductIn(InputModel):
     is_active: bool = True
     is_featured: bool = False
     is_bestseller: bool = False
-    is_customizable: bool = False
+    is_personalizable: bool = True
     sort_order: int = Field(default=0, ge=0, le=10000)
     meta_title: SafeText(0, 160) | None = None
     meta_description: SafeText(0, 300) | None = None
@@ -176,7 +176,7 @@ class AdminProductOut(OutputModel):
     is_active: bool
     is_featured: bool
     is_bestseller: bool
-    is_customizable: bool
+    is_personalizable: bool
     sort_order: int
     meta_title: str | None
     meta_description: str | None
@@ -295,6 +295,8 @@ class AdminOrderItemRow(OutputModel):
     product_id: int | None
     product_name: str
     color_name: str | None
+    personalization_text: str | None
+    personalization_fee_paise: int
     product_url: str | None
 
 
@@ -412,6 +414,11 @@ class AdminCustomizationOut(OutputModel):
     updated_at: datetime
 
 
+class GstSlabIn(InputModel):
+    max_price_paise: PositivePaise | None = None
+    rate_percent: int = Field(ge=0, le=100)
+
+
 class StoreSettingsIn(InputModel):
     wallet_max_redeem_percent: int = Field(ge=0, le=100)
     wallet_cash_value_paise: PositivePaise
@@ -425,6 +432,8 @@ class StoreSettingsIn(InputModel):
     shipping_flat_paise: Paise
     free_shipping_threshold_paise: Paise
     gift_wrap_paise: Paise
+    personalization_fee_paise: Paise
+    gst_slabs: list[GstSlabIn] = Field(min_length=1, max_length=20)
     gift_card_min_paise: PositivePaise
     gift_card_max_paise: PositivePaise
     gift_card_validity_days: int = Field(ge=30, le=1825)
@@ -446,6 +455,14 @@ class StoreSettingsIn(InputModel):
             raise ValueError("wallet reward limits must be strictly increasing")
         if self.gift_card_max_paise < self.gift_card_min_paise:
             raise ValueError("gift card maximum must be at least the minimum")
+        for index, slab in enumerate(self.gst_slabs):
+            is_last = index == len(self.gst_slabs) - 1
+            if is_last != (slab.max_price_paise is None):
+                raise ValueError("GST slabs must end with one open-ended price range")
+            if index and slab.max_price_paise is not None:
+                previous_max = self.gst_slabs[index - 1].max_price_paise
+                if previous_max is None or slab.max_price_paise <= previous_max:
+                    raise ValueError("GST maximum prices must be strictly increasing")
         return self
 
 

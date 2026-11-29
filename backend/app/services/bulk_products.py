@@ -37,7 +37,7 @@ HEADERS = (
     "is_active",
     "is_featured",
     "is_bestseller",
-    "is_customizable",
+    "is_personalizable",
     "sort_order",
     "meta_title",
     "meta_description",
@@ -144,7 +144,7 @@ def build_template() -> bytes:
         ),
         (
             "10. Optional values",
-            "Blank is_active defaults to TRUE; other blank flags default to FALSE. Optional text, "
+            "Blank is_active and is_personalizable default to TRUE; other blank flags default to FALSE. Optional text, "
             "compare_at_price_rupees, subcategory_slug, child_category_slug and design_colors can be blank.",
         ),
         (
@@ -444,7 +444,11 @@ def parse_workbook(data: bytes) -> tuple[list[dict[str, Any]], list[dict[str, An
                 "is_active": _boolean(row.get("is_active"), "is_active", True),
                 "is_featured": _boolean(row.get("is_featured"), "is_featured", False),
                 "is_bestseller": _boolean(row.get("is_bestseller"), "is_bestseller", False),
-                "is_customizable": _boolean(row.get("is_customizable"), "is_customizable", False),
+                "is_personalizable": _boolean(
+                    row.get("is_personalizable", row.get("is_customizable")),
+                    "is_personalizable",
+                    True,
+                ),
                 "sort_order": _integer(row.get("sort_order"), "sort_order", 0, 10_000),
                 "meta_title": _optional_text(row.get("meta_title")),
                 "meta_description": _optional_text(row.get("meta_description")),

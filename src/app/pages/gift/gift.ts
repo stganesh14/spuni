@@ -22,7 +22,7 @@ const OCCASIONS: Occasion[] = [
   { key: 'all', label: 'All gifts', query: {} },
   { key: 'her', label: 'For her', query: { gender: 'women' } },
   { key: 'him', label: 'For him', query: { gender: 'men' } },
-  { key: 'personal', label: 'Personalised', query: { customizable: true } },
+  { key: 'personal', label: 'Personalised', query: { personalizable: true } },
   { key: 'u5', label: 'Under ₹5,000', query: { max_price: 500000 } },
 ];
 

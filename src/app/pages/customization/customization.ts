@@ -73,7 +73,7 @@ export class CustomizationPage {
         /* ignore a corrupt draft */
       }
     }
-    this.api.products({ customizable: true, page_size: 60, sort: 'name' }).subscribe({
+    this.api.products({ personalizable: true, page_size: 60, sort: 'name' }).subscribe({
       next: (page) => {
         this.products.set(page.items);
         this.pickProductFromRoute();

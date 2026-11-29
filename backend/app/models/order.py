@@ -39,12 +39,13 @@ class Order(IdMixin, TimestampMixin, Base):
         check_in("payment_status", PaymentStatus),
         check_in("order_type", OrderType),
         CheckConstraint("subtotal_paise >= 0", name="subtotal_non_negative"),
+        CheckConstraint("gst_paise >= 0", name="gst_non_negative"),
         CheckConstraint("shipping_paise >= 0", name="shipping_non_negative"),
         CheckConstraint("gift_wrap_paise >= 0", name="gift_wrap_non_negative"),
         CheckConstraint("wallet_redeemed_paise >= 0", name="wallet_redeemed_non_negative"),
         CheckConstraint("wallet_earned_paise >= 0", name="wallet_earned_non_negative"),
         CheckConstraint(
-            "total_paise = subtotal_paise + shipping_paise + gift_wrap_paise - wallet_redeemed_paise",
+            "total_paise = subtotal_paise + gst_paise + shipping_paise + gift_wrap_paise - wallet_redeemed_paise",
             name="total_consistent",
         ),
         CheckConstraint("total_paise >= 0", name="total_non_negative"),
@@ -81,6 +82,7 @@ class Order(IdMixin, TimestampMixin, Base):
     email: Mapped[str] = mapped_column(String(254), nullable=False)
 
     subtotal_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    gst_paise: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
     shipping_paise: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
     gift_wrap_paise: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
     wallet_redeemed_paise: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
@@ -140,7 +142,13 @@ class OrderItem(IdMixin, Base):
     __table_args__ = (
         CheckConstraint("quantity BETWEEN 1 AND 10", name="quantity_range"),
         CheckConstraint("unit_price_paise > 0", name="unit_price_positive"),
-        CheckConstraint("line_total_paise = unit_price_paise * quantity", name="line_total_consistent"),
+        CheckConstraint("personalization_fee_paise >= 0", name="personalization_fee_non_negative"),
+        CheckConstraint("gst_rate_percent BETWEEN 0 AND 100", name="gst_rate_range"),
+        CheckConstraint("gst_paise >= 0", name="gst_non_negative"),
+        CheckConstraint(
+            "line_total_paise = (unit_price_paise + personalization_fee_paise) * quantity",
+            name="line_total_consistent",
+        ),
     )
 
     order_id: Mapped[int] = mapped_column(
@@ -153,9 +161,13 @@ class OrderItem(IdMixin, Base):
     image_url: Mapped[str | None] = mapped_column(String(500))
     color_id: Mapped[int | None] = mapped_column(BigInteger)
     color_name: Mapped[str | None] = mapped_column(String(60))
+    personalization_text: Mapped[str | None] = mapped_column(String(60))
     unit_price_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    personalization_fee_paise: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     line_total_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    gst_rate_percent: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    gst_paise: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
 
     order: Mapped[Order] = relationship(back_populates="items")
 
@@ -336,6 +348,7 @@ class StoreSettings(Base):
         CheckConstraint("shipping_flat_paise >= 0", name="shipping_non_negative"),
         CheckConstraint("free_shipping_threshold_paise >= 0", name="threshold_non_negative"),
         CheckConstraint("gift_wrap_paise >= 0", name="gift_wrap_non_negative"),
+        CheckConstraint("personalization_fee_paise >= 0", name="personalization_fee_non_negative"),
         CheckConstraint(
             "gift_card_min_paise > 0 AND gift_card_max_paise >= gift_card_min_paise", name="gift_card_range"
         ),
@@ -364,6 +377,23 @@ class StoreSettings(Base):
         BigInteger, nullable=False, default=300000, server_default="300000"
     )
     gift_wrap_paise: Mapped[int] = mapped_column(BigInteger, nullable=False, default=9900, server_default="9900")
+    personalization_fee_paise: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=19900, server_default="19900"
+    )
+    gst_slabs: Mapped[list[dict[str, int | None]]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=lambda: [
+            {"max_price_paise": 200000, "rate_percent": 3},
+            {"max_price_paise": 1000000, "rate_percent": 5},
+            {"max_price_paise": None, "rate_percent": 18},
+        ],
+        server_default=text(
+            """'[{"max_price_paise":200000,"rate_percent":3},"""
+            """{"max_price_paise":1000000,"rate_percent":5},"""
+            """{"max_price_paise":null,"rate_percent":18}]'::jsonb"""
+        ),
+    )
     gift_card_min_paise: Mapped[int] = mapped_column(BigInteger, nullable=False, default=50000, server_default="50000")
     gift_card_max_paise: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=5000000, server_default="5000000"

@@ -112,10 +112,18 @@
         <aside class="summary panel" aria-label="Order summary">
           <h2>Your order</h2>
           <ul class="items">
-            @for (l of quote()?.lines ?? []; track l.product_id) {
+            @for (l of quote()?.lines ?? []; track cartItemKey(l)) {
               <li>
                 <span class="thumb">@if (l.image_url) { <img [src]="l.image_url" [alt]="l.name" /> }<b>{{ l.quantity }}</b></span>
-                <span class="nm">{{ l.name }} @if (l.issue) { <small class="issue">{{ l.issue }}</small> }</span>
+                <span class="nm">
+                  {{ l.name }}
+                  @if (l.color_name) { <small>Color: {{ l.color_name }}</small> }
+                  @if (l.personalization_text) {
+                    <small>Personalization: “{{ l.personalization_text }}” (+{{ l.personalization_fee_paise | inr }} each)</small>
+                  }
+                  <small>GST ({{ l.gst_rate_percent }}%): {{ l.gst_paise | inr }}</small>
+                  @if (l.issue) { <small class="issue">{{ l.issue }}</small> }
+                </span>
                 <span>{{ l.line_total_paise | inr }}</span>
               </li>
             }
@@ -123,6 +131,7 @@
           @if (quote(); as q) {
             <dl>
               <dt>Subtotal</dt><dd>{{ q.subtotal_paise | inr }}</dd>
+              <dt>GST</dt><dd>{{ q.gst_paise | inr }}</dd>
               <dt>Shipping</dt><dd>{{ q.shipping_paise ? (q.shipping_paise | inr) : 'Free' }}</dd>
               @if (q.gift_wrap_paise) { <dt>Gift wrap</dt><dd>{{ q.gift_wrap_paise | inr }}</dd> }
               @if (q.wallet_applied_paise) { <dt>Spuni Cash applied</dt><dd class="minus">−{{ q.wallet_applied_paise | spuniCash:(store.info()?.wallet_cash_value_paise ?? 100) }} ({{ q.wallet_applied_paise | inr }} value)</dd> }

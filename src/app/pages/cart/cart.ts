@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked
 import { RouterLink } from '@angular/router';
 
 import { AuthService } from '../../core/auth/auth.service';
-import { CartService, MAX_QTY } from '../../core/cart/cart.service';
+import { CartItem, CartService, cartItemKey, MAX_QTY, quoteLineFor } from '../../core/cart/cart.service';
+import type { QuoteLine } from '../../core/api/models';
 import { QuoteService } from '../../core/cart/quote.service';
 import { StoreService } from '../../core/cart/store.service';
 import { SeoService } from '../../core/seo/seo.service';
@@ -19,13 +20,17 @@ import { SpuniCashPipe } from '../../shared/pipes/spuni-cash.pipe';
 })
 export class CartPage {
   protected readonly cart = inject(CartService);
+  protected readonly cartItemKey = cartItemKey;
   protected readonly quotes = inject(QuoteService);
   protected readonly auth = inject(AuthService);
   protected readonly store = inject(StoreService);
   protected readonly maxQty = MAX_QTY;
 
   protected readonly quote = this.quotes.quote;
-  protected readonly lineInfo = computed(() => new Map((this.quote()?.lines ?? []).map((l) => [l.product_id, l])));
+  protected readonly lineInfo = computed(() => {
+    const lines = this.quote()?.lines ?? [];
+    return new Map(this.cart.items().map((item) => [cartItemKey(item), quoteLineFor(item, lines)]));
+  });
   protected readonly subtotal = computed(() => this.quote()?.subtotal_paise ?? this.cart.subtotalHint());
   protected readonly shipping = computed(() => this.quote()?.shipping_paise ?? null);
   protected readonly total = computed(() => this.quote()?.total_paise ?? this.subtotal());
@@ -36,6 +41,11 @@ export class CartPage {
   );
   protected readonly reward = computed(() => this.quote()?.wallet_reward_estimate_paise ?? 0);
 
+  protected lineTotal(item: CartItem, quoted?: QuoteLine): number {
+    const fee = item.personalization_text ? (this.store.info()?.personalization_fee_paise ?? 0) : 0;
+    return quoted?.line_total_paise ?? (item.price_paise + fee) * item.quantity;
+  }
+
   constructor() {
     inject(SeoService).set({ title: 'Your bag', path: '/cart' });
     this.store.loadInfo().subscribe();
@@ -45,7 +55,7 @@ export class CartPage {
     });
   }
 
-  qty(productId: number, value: number): void {
-    this.cart.setQuantity(productId, value);
+  qty(item: CartItem, value: number): void {
+    this.cart.setQuantity(item, value);
   }
 }

@@ -44,17 +44,15 @@
       @if (discount() > 0) { <span class="badge off">-{{ discount() }}%</span> }
     </div>
 
-    @if (showDetailsOnImage()) {
-      <button
-        type="button"
-        class="go quick-view"
-        (click)="openPreview($event)"
-        [disabled]="!gallery().length"
-        [attr.aria-label]="'Quick view ' + product().name"
-      >
-        <i class="bi bi-eye" aria-hidden="true"></i>
-      </button>
-    }
+    <button
+      type="button"
+      class="go quick-view"
+      (click)="openPreview($event)"
+      [disabled]="!gallery().length"
+      [attr.aria-label]="'Quick view ' + product().name"
+    >
+      <i class="bi bi-eye" aria-hidden="true"></i>
+    </button>
 
     <button
       type="button"
@@ -82,17 +80,6 @@
       <span class="price">{{ product().price_paise | inr }}</span>
       @if (product().compare_at_price_paise) {
         <s class="was">{{ product().compare_at_price_paise | inr }}</s>
-      }
-      @if (!showDetailsOnImage()) {
-        <button
-          type="button"
-          class="go"
-          (click)="openPreview($event)"
-          [disabled]="!gallery().length"
-          [attr.aria-label]="'Quick view ' + product().name"
-        >
-          <i class="bi bi-eye" aria-hidden="true"></i>
-        </button>
       }
     </div>
   </div>

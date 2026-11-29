@@ -67,7 +67,9 @@ async def store_info(db: DB) -> StoreInfoOut:
         support_email=store.support_email, support_phone=store.support_phone,
         shipping_flat_paise=store.shipping_flat_paise,
         free_shipping_threshold_paise=store.free_shipping_threshold_paise,
-        gift_wrap_paise=store.gift_wrap_paise, wallet_max_redeem_percent=store.wallet_max_redeem_percent,
+        gift_wrap_paise=store.gift_wrap_paise,
+        personalization_fee_paise=store.personalization_fee_paise,
+        wallet_max_redeem_percent=store.wallet_max_redeem_percent,
         wallet_cash_value_paise=store.wallet_cash_value_paise,
         wallet_tier_1_limit_paise=store.wallet_tier_1_limit_paise,
         wallet_tier_2_limit_paise=store.wallet_tier_2_limit_paise,
@@ -122,7 +124,7 @@ async def products(
     min_price: Annotated[int | None, Query(ge=0, le=100_000_000)] = None,
     max_price: Annotated[int | None, Query(ge=0, le=100_000_000)] = None,
     in_stock: bool | None = None,
-    customizable: bool | None = None,
+    personalizable: bool | None = None,
     ids: Annotated[str | None, Query(max_length=600, pattern=r"^\d+(,\d+){0,59}$",
                                      description="Comma-separated product ids")] = None,
     sort: Literal["featured", "newest", "price_asc", "price_desc", "name"] = "featured",
@@ -134,7 +136,7 @@ async def products(
     rows, total = await catalog_service.list_products(
         db, category=category, subcategory=subcategory, child_category=child_category,
         gender=gender, q=q.strip() if q else None, min_price=min_price,
-        max_price=max_price, in_stock=in_stock, customizable=customizable,
+        max_price=max_price, in_stock=in_stock, personalizable=personalizable,
         ids=[int(i) for i in ids.split(",")] if ids else None, sort=sort, page=page,
         page_size=page_size,
     )

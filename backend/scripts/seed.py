@@ -70,27 +70,27 @@ PRODUCTS = [
     # name, slug, sku, category, subcategory, price, compare, stock, gender, image, badge, flags, color, dims
     ("Executive Briefcase", "executive-briefcase", "SPN-LB-001", "laptop-bags",
      "laptop-bags-laptop", 14999, 17999, 18, "men",
-     "briefcase.jpeg", "Best Seller", {"bestseller", "featured", "customizable"}, "Walnut Brown",
+     "briefcase.jpeg", "Best Seller", {"bestseller", "featured"}, "Walnut Brown",
      "41 x 30 x 9 cm, fits 15.6\" laptops"),
     ("Urban Backpack", "urban-backpack", "SPN-LB-002", "laptop-bags",
      "laptop-bags-backpacks", 11999, None, 22, "unisex",
      "backpack.jpeg", "New", {"bestseller", "featured"}, "Tan", "44 x 31 x 14 cm"),
     ("Classic Wallet", "classic-wallet", "SPN-WL-001", "wallets", "wallets-classic", 3999, None, 40, "men",
-     "wallet.jpeg", None, {"bestseller", "customizable"}, "Espresso", "11.5 x 9.5 cm, 8 card slots"),
+     "wallet.jpeg", None, {"bestseller"}, "Espresso", "11.5 x 9.5 cm, 8 card slots"),
     ("Minimal Wallet", "minimal-wallet", "SPN-WL-002", "wallets", "wallets-slim", 4499, 4999, 35, "unisex",
-     "minimal-wallet.jpeg", None, {"bestseller", "customizable"}, "Cognac", "10 x 8 cm, 4 card slots"),
+     "minimal-wallet.jpeg", None, {"bestseller"}, "Cognac", "10 x 8 cm, 4 card slots"),
     ("Passport Holder", "passport-holder", "SPN-WL-003", "wallets", "wallets-card-passport", 3499, None, 30, "unisex",
-     "passport-holder.jpg", None, {"bestseller", "customizable"}, "Burgundy", "14 x 10 cm"),
+     "passport-holder.jpg", None, {"bestseller"}, "Burgundy", "14 x 10 cm"),
     ("Leather Belt", "leather-belt", "SPN-BT-001", "belts", "belts-leather", 2499, None, 50, "men",
-     "belt.jpeg", None, {"bestseller", "customizable"}, "Dark Brown", "35 mm width, brass buckle"),
+     "belt.jpeg", None, {"bestseller"}, "Dark Brown", "35 mm width, brass buckle"),
     ("Signature Tote", "signature-tote", "SPN-SB-001", "shoulder-bags",
      "shoulder-bags-totes", 12999, 14999, 15, "women",
-     "signature-tote.jpg", "New", {"bestseller", "featured", "customizable"}, "Caramel", "38 x 30 x 13 cm"),
+     "signature-tote.jpg", "New", {"bestseller", "featured"}, "Caramel", "38 x 30 x 13 cm"),
     ("Classic Handbag", "classic-handbag", "SPN-SB-002", "shoulder-bags",
      "shoulder-bags-handbags", 14999, None, 12, "women",
      "classic-handbag.jpeg", None, {"bestseller", "featured"}, "Oxblood", "30 x 22 x 12 cm"),
     ("Sling Crossbody", "sling-crossbody", "SPN-SL-001", "sling-bags", "sling-bags-crossbody", 8999, None, 20, "women",
-     "sling-crossbody.webp", None, {"bestseller", "customizable"}, "Chestnut", "24 x 17 x 7 cm"),
+     "sling-crossbody.webp", None, {"bestseller"}, "Chestnut", "24 x 17 x 7 cm"),
     ("Travel Duffel", "travel-duffel", "SPN-TR-001", "travel-bags", "travel-bags-duffels", 15999, 18999, 10, "unisex",
      "travel_duffel.jpeg", "New", {"bestseller", "featured"}, "Saddle Brown", "52 x 28 x 26 cm, 38 L"),
     ("Cabin Luggage", "cabin-luggage", "SPN-TR-002", "travel-bags", "travel-bags-cabin", 18999, None, 8, "unisex",
@@ -266,7 +266,10 @@ async def seed(assets_dir: Path, admin_email: str | None) -> None:
                 existing.short_description = f"{color} sustainable leather, handcrafted in Chennai."
                 existing.description = DESCRIPTIONS[cat]
                 existing.material = "Premium sustainable leather"
-                existing.meta_description = f"Shop the SPUNI {name}: {color.lower()} sustainable leather, handcrafted in India."
+                existing.is_personalizable = True
+                existing.meta_description = (
+                    f"Shop the SPUNI {name}: {color.lower()} sustainable leather, handcrafted in India."
+                )
                 if not existing.colors:
                     color_option = ProductColor(
                         name=color, hex_code=COLOR_HEX.get(color, "#000000"), sort_order=0
@@ -288,7 +291,7 @@ async def seed(assets_dir: Path, admin_email: str | None) -> None:
                 compare_at_price_paise=compare * 100 if compare else None, stock=stock, gender=gender,
                 material="Premium sustainable leather", color=color, dimensions=dims, care_instructions=CARE,
                 badge=badge, is_bestseller="bestseller" in flags, is_featured="featured" in flags,
-                is_customizable="customizable" in flags, sort_order=order,
+                is_personalizable=True, sort_order=order,
                 meta_title=f"{name} | SPUNI Leathers",
                 meta_description=f"Shop the SPUNI {name}: {color.lower()} sustainable leather, handcrafted in India.",
                 images=[],

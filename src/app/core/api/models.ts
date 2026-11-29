@@ -67,7 +67,7 @@ export interface ProductCard {
   image_url: string | null;
   hover_image_url: string | null;
   in_stock: boolean;
-  is_customizable: boolean;
+  is_personalizable: boolean;
   color_count: number;
   gender: Gender;
   category: CategoryRef;
@@ -191,6 +191,7 @@ export interface StoreInfo {
   shipping_flat_paise: number;
   free_shipping_threshold_paise: number;
   gift_wrap_paise: number;
+  personalization_fee_paise: number;
   wallet_max_redeem_percent: number;
   wallet_cash_value_paise: number;
   wallet_tier_1_limit_paise: number;
@@ -212,16 +213,23 @@ export interface CartLine {
   quantity: number;
   color_id?: number | null;
   color_name?: string | null;
+  personalization_text?: string | null;
 }
 
 export interface QuoteLine {
   product_id: number;
+  color_id: number | null;
+  color_name: string | null;
+  personalization_text: string | null;
   name: string;
   slug: string;
   image_url: string | null;
   unit_price_paise: number;
+  personalization_fee_paise: number;
   quantity: number;
   line_total_paise: number;
+  gst_rate_percent: number;
+  gst_paise: number;
   available_quantity: number;
   issue: string | null;
 }
@@ -229,6 +237,7 @@ export interface QuoteLine {
 export interface Quote {
   lines: QuoteLine[];
   subtotal_paise: number;
+  gst_paise: number;
   shipping_paise: number;
   gift_wrap_paise: number;
   wallet_balance_paise: number;
@@ -311,9 +320,13 @@ export interface OrderItem {
   image_url: string | null;
   color_id: number | null;
   color_name: string | null;
+  personalization_text: string | null;
   unit_price_paise: number;
+  personalization_fee_paise: number;
   quantity: number;
   line_total_paise: number;
+  gst_rate_percent: number;
+  gst_paise: number;
 }
 
 export interface OrderEvent {
@@ -351,6 +364,7 @@ export interface Order {
   payment_status: 'pending' | 'paid' | 'failed' | 'refunded';
   email: string;
   subtotal_paise: number;
+  gst_paise: number;
   shipping_paise: number;
   gift_wrap_paise: number;
   wallet_redeemed_paise: number;
@@ -486,7 +500,7 @@ export interface ProductQuery {
   min_price?: number | null;
   max_price?: number | null;
   in_stock?: boolean | null;
-  customizable?: boolean | null;
+  personalizable?: boolean | null;
   /** Comma-separated product ids (guest wishlist). */
   ids?: string | null;
   sort?: 'featured' | 'newest' | 'price_asc' | 'price_desc' | 'name';

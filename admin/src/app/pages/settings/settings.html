@@ -67,6 +67,60 @@
       </section>
 
       <section class="card" style="margin: 0">
+        <h2 class="section-title">Personalization</h2>
+        <div class="form-grid">
+          <app-field class="span-2" label="Personalization fee per item (₹)" for="s-personalization-fee"
+                     [required]="true" [control]="form.controls.personalization_fee"
+                     hint="Charged once per personalized item; the customer enters the text on the product page.">
+            <div class="input-group">
+              <span class="addon">₹</span>
+              <input id="s-personalization-fee" class="input" inputmode="decimal" formControlName="personalization_fee" />
+            </div>
+          </app-field>
+        </div>
+      </section>
+
+      <section class="card span-2" style="margin: 0">
+        <h2 class="section-title">GST price ranges</h2>
+        <p class="muted small">
+          The product’s unit price selects the rate. GST is added to the product and personalization charge; shipping is excluded.
+          Each “Up to” cap is inclusive, the next range starts above it, and the final range has no upper cap.
+        </p>
+        <div formArrayName="gst_slabs" class="stack">
+          @for (slab of form.controls.gst_slabs.controls; track $index; let i = $index) {
+            <div class="form-grid" [formGroupName]="i">
+              <app-field label="Maximum price (₹; blank = above)" [for]="'s-gst-max-' + i"
+                         [control]="slab.controls.max_price" [hint]="gstBandLabel(i)">
+                <div class="input-group">
+                  <span class="addon">₹</span>
+                  <input [id]="'s-gst-max-' + i" class="input" inputmode="decimal" formControlName="max_price" />
+                </div>
+              </app-field>
+              <app-field label="GST rate (%)" [for]="'s-gst-rate-' + i" [required]="true"
+                         [control]="slab.controls.rate_percent">
+                <input [id]="'s-gst-rate-' + i" class="input" type="number" min="0" max="100"
+                       formControlName="rate_percent" />
+              </app-field>
+              @if (form.controls.gst_slabs.length > 1) {
+                <div class="form-actions">
+                  <button type="button" class="btn btn-ghost btn-sm" (click)="removeGstSlab(i)">Remove range</button>
+                </div>
+              }
+            </div>
+          }
+        </div>
+        @if (form.controls.gst_slabs.invalid && form.controls.gst_slabs.touched) {
+          <p class="form-alert" role="alert">{{ gstSlabError() }}</p>
+        }
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost btn-sm" (click)="addGstSlab()"
+                  [disabled]="form.controls.gst_slabs.length >= 20">
+            <i class="bi bi-plus"></i> Add GST range
+          </button>
+        </div>
+      </section>
+
+      <section class="card" style="margin: 0">
         <h2 class="section-title">Gift cards</h2>
         <div class="form-grid">
           <app-field label="Minimum value (₹)" for="s-gmin" [required]="true" [control]="form.controls.gift_card_min">

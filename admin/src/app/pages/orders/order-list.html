@@ -44,7 +44,7 @@
               <th scope="col">Order</th>
               <th scope="col">Customer</th>
               <th scope="col">Items</th>
-              <th scope="col">Color</th>
+              <th scope="col">Color / personalization</th>
               <th scope="col">Status</th>
               <th scope="col">Payment</th>
               <th scope="col" class="num">Total</th>
@@ -87,6 +87,12 @@
                   @for (item of o.items; track item.id) {
                     <div>
                       {{ item.color_name || '—' }}
+                      @if (item.personalization_text) {
+                        <div class="muted small">
+                          Personalize: “{{ item.personalization_text }}”
+                          (+{{ item.personalization_fee_paise | money }})
+                        </div>
+                      }
                       @if (o.items.length > 1) {
                         <span class="muted small"> · {{ item.product_name }}</span>
                       }

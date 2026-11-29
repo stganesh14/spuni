@@ -7,6 +7,7 @@
 {{ items_table(items) }}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-family:Helvetica,Arial,sans-serif;font-size:13px;">
 <tr><td>Subtotal</td><td align="right">{{ subtotal_paise | rupees }}</td></tr>
+<tr><td>GST</td><td align="right">{{ gst_paise | rupees }}</td></tr>
 <tr><td>Shipping</td><td align="right">{% if shipping_paise %}{{ shipping_paise | rupees }}{% else %}Free{% endif %}</td></tr>
 {% if gift_wrap_paise %}<tr><td>Gift wrap</td><td align="right">{{ gift_wrap_paise | rupees }}</td></tr>{% endif %}
 {% if wallet_redeemed_paise %}<tr><td>Spuni Cash applied</td><td align="right">&minus;{{ wallet_redeemed_cash }} Spuni Cash ({{ wallet_redeemed_paise | rupees }} value)</td></tr>{% endif %}

@@ -15,6 +15,7 @@ class PricedCart:
     lines: list[QuoteLine]
     products: dict[int, Product]
     subtotal_paise: int
+    gst_paise: int
     shipping_paise: int
     gift_wrap_paise: int
     wallet_applied_paise: int
@@ -23,12 +24,20 @@ class PricedCart:
     issues: list[str] = field(default_factory=list)
 
 
-def merge_lines(items: list[CartLineIn]) -> dict[tuple[int, int | None], int]:
-    merged: dict[tuple[int, int | None], int] = {}
+def merge_lines(items: list[CartLineIn]) -> dict[tuple[int, int | None, str | None], int]:
+    merged: dict[tuple[int, int | None, str | None], int] = {}
     for item in items:
-        key = (item.product_id, item.color_id)
+        key = (item.product_id, item.color_id, item.personalization_text)
         merged[key] = merged.get(key, 0) + item.quantity
     return merged
+
+
+def gst_rate_for(price_paise: int, slabs: list[dict[str, int | None]]) -> int:
+    for slab in slabs:
+        maximum = slab["max_price_paise"]
+        if maximum is None or price_paise <= maximum:
+            return int(slab["rate_percent"])
+    raise ValueError("GST price slabs do not cover this product price")
 
 
 def shipping_for(subtotal: int, settings: StoreSettings) -> int:
@@ -61,7 +70,7 @@ async def price_cart(
     use_wallet: bool, gift_wrap: bool, lock: bool = False,
 ) -> PricedCart:
     merged = merge_lines(items)
-    product_ids = {product_id for product_id, _ in merged}
+    product_ids = {product_id for product_id, _, _ in merged}
     query = (
         select(Product)
         .join(Product.category)
@@ -76,13 +85,20 @@ async def price_cart(
     lines: list[QuoteLine] = []
     issues: list[str] = []
     subtotal = 0
+    gst_total = 0
     quantities_by_product: dict[int, int] = {}
-    for (product_id, _), quantity in merged.items():
+    for (product_id, _, _), quantity in merged.items():
         quantities_by_product[product_id] = quantities_by_product.get(product_id, 0) + quantity
-    for (product_id, color_id), quantity in merged.items():
+    for (product_id, color_id, personalization_text), quantity in merged.items():
         product = products.get(product_id)
         selected = next(
-            (item for item in items if item.product_id == product_id and item.color_id == color_id), None
+            (
+                item for item in items
+                if item.product_id == product_id
+                and item.color_id == color_id
+                and item.personalization_text == personalization_text
+            ),
+            None,
         )
         if product is None or not product.is_active or not isinstance(product.category, Category) \
                 or not product.category.is_active:
@@ -104,21 +120,34 @@ async def price_cart(
                 issue = issue or "Choose a valid color"
         elif not product.colors and selected and selected.color_id is not None:
             issue = issue or "This product has no color options"
+        if personalization_text is not None and not product.is_personalizable:
+            issue = issue or "Personalization is not available for this product"
+        personalization_fee = (
+            settings.personalization_fee_paise
+            if personalization_text is not None and product.is_personalizable
+            else 0
+        )
         color_images = [image for image in product.images if selected_color and image.color_id == selected_color.id]
         selected_image = next((image.url for image in color_images if image.is_primary), None)
         selected_image = selected_image or next((image.url for image in color_images), product.primary_image)
-        line_total = product.price_paise * quantity
+        line_total = (product.price_paise + personalization_fee) * quantity
+        gst_rate = gst_rate_for(product.price_paise, settings.gst_slabs)
+        line_gst = (line_total * gst_rate + 50) // 100
         lines.append(
             QuoteLine(
                 product_id=product.id,
                 color_id=selected_color.id if selected_color else None,
                 color_name=selected_color.name if selected_color else None,
+                personalization_text=personalization_text,
                 name=product.name,
                 slug=product.slug,
                 image_url=selected_image,
                 unit_price_paise=product.price_paise,
+                personalization_fee_paise=personalization_fee,
                 quantity=quantity,
                 line_total_paise=line_total,
+                gst_rate_percent=gst_rate,
+                gst_paise=line_gst,
                 available_quantity=available,
                 issue=issue,
             )
@@ -126,15 +155,17 @@ async def price_cart(
         if issue:
             issues.append(f"{product.name}: {issue.lower()}.")
         subtotal += line_total
+        gst_total += line_gst
 
     shipping = shipping_for(subtotal, settings)
     wrap = settings.gift_wrap_paise if gift_wrap and subtotal > 0 else 0
-    payable = subtotal + shipping + wrap
+    payable = subtotal + gst_total + shipping + wrap
     wallet_applied = max_redeemable(subtotal, wallet_balance, settings, payable) if use_wallet else 0
     return PricedCart(
         lines=lines,
         products=products,
         subtotal_paise=subtotal,
+        gst_paise=gst_total,
         shipping_paise=shipping,
         gift_wrap_paise=wrap,
         wallet_applied_paise=wallet_applied,
@@ -148,6 +179,7 @@ def quote_out(priced: PricedCart, settings: StoreSettings, wallet_balance: int) 
     return QuoteOut(
         lines=priced.lines,
         subtotal_paise=priced.subtotal_paise,
+        gst_paise=priced.gst_paise,
         shipping_paise=priced.shipping_paise,
         gift_wrap_paise=priced.gift_wrap_paise,
         wallet_balance_paise=wallet_balance,

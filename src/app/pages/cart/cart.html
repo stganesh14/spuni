@@ -14,8 +14,8 @@
         <section aria-label="Items">
           @if (quotes.error()) { <p class="alert">{{ quotes.error() }}</p> }
           <ul class="lines">
-            @for (item of cart.items(); track item.product_id; let i = $index) {
-              @let info = lineInfo().get(item.product_id);
+            @for (item of cart.items(); track cartItemKey(item); let i = $index) {
+              @let info = lineInfo().get(cartItemKey(item));
               <li class="line" [style.--i]="i">
                 <a class="thumb" [routerLink]="['/product', item.slug]">
                   @if (item.image_url) { <img [src]="item.image_url" [alt]="item.name" loading="lazy" /> }
@@ -23,20 +23,27 @@
                 <div class="meta">
                   <a class="name" [routerLink]="['/product', item.slug]">{{ item.name }}</a>
                   <span class="unit">{{ item.price_paise | inr }} each</span>
+                  @if (item.color_name) { <span class="muted small">{{ item.color_name }}</span> }
+                  @if (item.personalization_text) {
+                    <span class="muted small">
+                      Personalization: “{{ item.personalization_text }}”
+                      (+{{ info?.personalization_fee_paise ?? (store.info()?.personalization_fee_paise ?? 0) | inr }} each)
+                    </span>
+                  }
                   @if (info?.issue) { <span class="issue"><i class="bi bi-exclamation-triangle"></i> {{ info!.issue }}</span> }
                   <div class="row">
                     <div class="stepper" role="group" [attr.aria-label]="'Quantity for ' + item.name">
-                      <button type="button" (click)="qty(item.product_id, item.quantity - 1)" aria-label="Decrease">
+                      <button type="button" (click)="qty(item, item.quantity - 1)" aria-label="Decrease">
                         <i class="bi bi-dash"></i></button>
                       <span>{{ item.quantity }}</span>
-                      <button type="button" (click)="qty(item.product_id, item.quantity + 1)"
+                      <button type="button" (click)="qty(item, item.quantity + 1)"
                               [disabled]="item.quantity >= (info?.available_quantity ?? maxQty)" aria-label="Increase">
                         <i class="bi bi-plus"></i></button>
                     </div>
-                    <button type="button" class="remove" (click)="cart.remove(item.product_id)">Remove</button>
+                    <button type="button" class="remove" (click)="cart.remove(item)">Remove</button>
                   </div>
                 </div>
-                <strong class="line-total">{{ (info?.line_total_paise ?? item.price_paise * item.quantity) | inr }}</strong>
+                <strong class="line-total">{{ lineTotal(item, info) | inr }}</strong>
               </li>
             }
           </ul>
@@ -54,13 +61,14 @@
           }
           <dl>
             <dt>Subtotal</dt><dd>{{ subtotal() | inr }}</dd>
+            @if (quote()?.gst_paise) { <dt>GST</dt><dd>{{ quote()!.gst_paise | inr }}</dd> }
             <dt>Shipping</dt><dd>{{ shipping() === null ? 'Calculated…' : shipping() === 0 ? 'Free' : (shipping() | inr) }}</dd>
             <dt class="total">Estimated total</dt><dd class="total">{{ total() | inr }}</dd>
           </dl>
           @if (reward() > 0) {
             <p class="reward"><i class="bi bi-wallet2"></i> You'll earn <b>{{ reward() | spuniCash:(store.info()?.wallet_cash_value_paise ?? 100) }}</b></p>
           }
-          <p class="note">Spuni Cash, gift wrap and a gift note can be added at checkout.</p>
+          <p class="note">GST, Spuni Cash, gift wrap and a gift note are calculated at checkout.</p>
           @if (quote()?.has_issues) { <p class="alert error">Please fix the items marked above to continue.</p> }
           <a class="btn btn-primary btn-block" routerLink="/checkout" [class.is-disabled]="quote()?.has_issues"
              [attr.aria-disabled]="quote()?.has_issues || null">

@@ -103,10 +103,21 @@
                         @if (i.sku) {
                           <span class="muted small mono">{{ i.sku }}</span>
                         }
+                        @if (i.personalization_text) {
+                          <span class="small">Personalization: “{{ i.personalization_text }}”</span>
+                        }
                       </div>
                     </div>
                   </td>
-                  <td class="num" data-label="Price">{{ i.unit_price_paise | money }}</td>
+                  <td class="num" data-label="Price">
+                    {{ i.unit_price_paise | money }}
+                    @if (i.personalization_fee_paise) {
+                      <div class="muted small">+{{ i.personalization_fee_paise | money }} personalization</div>
+                    }
+                    @if (i.gst_paise) {
+                      <div class="muted small">GST {{ i.gst_rate_percent }}% · {{ i.gst_paise | money }}</div>
+                    }
+                  </td>
                   <td class="num" data-label="Qty">{{ i.quantity }}</td>
                   <td class="num" data-label="Total">{{ i.line_total_paise | money }}</td>
                 </tr>
@@ -118,6 +129,7 @@
           <table class="totals" aria-label="Order totals">
             <tbody>
               <tr><td>Subtotal</td><td>{{ o.subtotal_paise | money }}</td></tr>
+              <tr><td>GST</td><td>{{ o.gst_paise | money }}</td></tr>
               <tr><td>Shipping</td><td>{{ o.shipping_paise ? (o.shipping_paise | money) : 'Free' }}</td></tr>
               @if (o.gift_wrap_paise) {
                 <tr><td>Gift wrap</td><td>{{ o.gift_wrap_paise | money }}</td></tr>

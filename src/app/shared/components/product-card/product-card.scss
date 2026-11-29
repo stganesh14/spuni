@@ -79,15 +79,13 @@
 
 .tags {
   position: absolute;
-  top: 12px;
+  top: 58px;
   left: 12px;
   z-index: 2;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
-
-.has-quick-info .tags { top: 58px; }
 
 .badge.new { background: var(--burgundy); }
 .badge.off { background: var(--gold); }
@@ -325,6 +323,7 @@
   color: var(--brown);
   font-size: 1rem;
   cursor: pointer;
+  transition: transform 0.4s var(--ease-out), background 0.3s, color 0.3s;
 
   &:disabled { opacity: 0.45; cursor: not-allowed; }
   &:not(:disabled):hover { background: var(--brown); color: var(--cream); transform: scale(1.12); }

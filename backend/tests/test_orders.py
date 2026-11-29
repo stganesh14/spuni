@@ -36,6 +36,7 @@ async def test_quote_is_server_priced(client, catalog):
     assert r.status_code == 200
     q = r.json()
     assert q["subtotal_paise"] == 799800
+    assert q["gst_paise"] == 39990
     assert q["shipping_paise"] == 0  # above free shipping threshold
     r = await client.post("/api/v1/cart/quote", json={"items": [{"product_id": catalog["belt"], "quantity": 5}]})
     assert r.json()["has_issues"] is True
@@ -44,6 +45,39 @@ async def test_quote_is_server_priced(client, catalog):
                    "total_paise": 1, "price": 0}],
     })
     assert r.status_code == 422
+
+
+async def test_personalization_is_priced_and_snapshotted(client, catalog):
+    line = {
+        "product_id": catalog["wallet"],
+        "quantity": 1,
+        "personalization_text": "Ravi",
+    }
+    quote_response = await client.post("/api/v1/cart/quote", json={"items": [line]})
+    assert quote_response.status_code == 200
+    quote = quote_response.json()
+    assert quote["lines"][0]["personalization_fee_paise"] == 19900
+    assert quote["lines"][0]["line_total_paise"] == 419800
+    assert quote["lines"][0]["gst_rate_percent"] == 5
+    assert quote["lines"][0]["gst_paise"] == 20990
+    assert quote["subtotal_paise"] == 419800
+    assert quote["gst_paise"] == 20990
+
+    token = await login(client, "personalization@example.com")
+    checkout = await client.post("/api/v1/checkout", headers=auth(token), json={
+        "items": [line],
+        "address": ADDRESS,
+        "idempotency_key": uuid.uuid4().hex,
+    })
+    assert checkout.status_code == 200, checkout.text
+    assert checkout.json()["amount_paise"] == 440790
+
+    order = await client.get(f"/api/v1/orders/{checkout.json()['order_number']}", headers=auth(token))
+    assert order.status_code == 200, order.text
+    item = order.json()["items"][0]
+    assert item["personalization_text"] == "Ravi"
+    assert item["personalization_fee_paise"] == 19900
+    assert item["gst_paise"] == 20990
 
 
 async def test_color_choice_rules_and_admin_order_color(client, catalog):
@@ -145,7 +179,7 @@ async def test_full_purchase_with_wallet_and_cancel(client, catalog):
     r = await client.post("/api/v1/checkout", headers=auth(token), json=body)
     assert r.status_code == 200, r.text
     init = r.json()
-    assert init["amount_paise"] == 399900 + 0  # free shipping above 3000
+    assert init["amount_paise"] == 399900 + 19995  # GST at 5%; free shipping above 3000
     assert await stock(catalog["wallet"]) == before - 1
 
     # idempotent replay returns same order, no extra stock taken
@@ -175,7 +209,7 @@ async def test_full_purchase_with_wallet_and_cancel(client, catalog):
         "items": [{"product_id": catalog["belt"], "quantity": 1}], "address": ADDRESS, "use_wallet": True,
         "idempotency_key": uuid.uuid4().hex})
     init2 = r.json()
-    assert init2["amount_paise"] == 249900 + 15000 - 11900
+    assert init2["amount_paise"] == 249900 + 12495 + 15000 - 11900
     r = await pay(client, token, init2)
     assert r.json()["wallet_redeemed_paise"] == 11900
     w = (await client.get("/api/v1/account/wallet", headers=auth(token))).json()
@@ -277,7 +311,7 @@ async def test_admin_fulfilment_flow(client, catalog):
         "gift": {"recipient_name": "Meena", "recipient_email": "meena@example.com", "message": "Happy birthday!"},
         "idempotency_key": uuid.uuid4().hex})
     init = r.json()
-    assert init["amount_paise"] == 399900 + 9900  # gift wrap
+    assert init["amount_paise"] == 399900 + 19995 + 9900  # GST and gift wrap
     await pay(client, token, init)
     admin = await login(client, "admin@spuni.in", admin=True)
     number = init["order_number"]

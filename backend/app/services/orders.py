@@ -158,8 +158,15 @@ def _address_line(order: Order) -> str:
 
 
 def _items_context(order: Order) -> list[dict]:
-    return [{"name": i.product_name, "quantity": i.quantity, "line_total_paise": i.line_total_paise}
-            for i in order.items]
+    return [
+        {
+            "name": i.product_name,
+            "quantity": i.quantity,
+            "line_total_paise": i.line_total_paise,
+            "personalization_text": i.personalization_text,
+        }
+        for i in order.items
+    ]
 
 
 async def _admin_alert(db: AsyncSession, headline: str, lines: list[str], path: str) -> None:
@@ -221,6 +228,7 @@ async def create_product_order(db: AsyncSession, user: User, body: CheckoutIn) -
         order_type=OrderType.PRODUCT,
         email=user.email,
         subtotal_paise=priced.subtotal_paise,
+        gst_paise=priced.gst_paise,
         shipping_paise=priced.shipping_paise,
         gift_wrap_paise=priced.gift_wrap_paise,
         wallet_redeemed_paise=priced.wallet_applied_paise,
@@ -251,8 +259,11 @@ async def create_product_order(db: AsyncSession, user: User, body: CheckoutIn) -
             OrderItem(
                 product_id=product.id, product_name=product.name, product_slug=product.slug, sku=product.sku,
                 image_url=selected_image, color_id=line.color_id, color_name=line.color_name,
+                personalization_text=line.personalization_text,
                 unit_price_paise=line.unit_price_paise,
+                personalization_fee_paise=line.personalization_fee_paise,
                 quantity=line.quantity, line_total_paise=line.line_total_paise,
+                gst_rate_percent=line.gst_rate_percent, gst_paise=line.gst_paise,
             )
         )
     _event(order, OrderStatus.PENDING_PAYMENT, "Order placed, awaiting payment.")
@@ -296,7 +307,8 @@ async def create_gift_card_order(db: AsyncSession, user: User, body: GiftCardPur
     order = Order(
         number=new_order_number(), idempotency_key=body.idempotency_key, user_id=user.id,
         order_type=OrderType.GIFT_CARD, email=user.email, subtotal_paise=body.amount_paise,
-        total_paise=body.amount_paise, expires_at=utcnow() + timedelta(minutes=settings.pending_order_ttl_minutes),
+        gst_paise=0, total_paise=body.amount_paise,
+        expires_at=utcnow() + timedelta(minutes=settings.pending_order_ttl_minutes),
         is_gift=True, gift_recipient_name=body.recipient_name, gift_recipient_email=body.recipient_email,
         gift_message=body.message, items=[], events=[], payments=[],
     )
@@ -575,7 +587,8 @@ async def _mark_paid(db: AsyncSession, order: Order, payment: Payment | None) ->
         db, to=order.email, subject=f"Order confirmed · {order.number}", template="order_confirmed",
         context={
             "name": order.ship_name, "number": order.number, "items": _items_context(order),
-            "subtotal_paise": order.subtotal_paise, "shipping_paise": order.shipping_paise,
+            "subtotal_paise": order.subtotal_paise, "gst_paise": order.gst_paise,
+            "shipping_paise": order.shipping_paise,
             "gift_wrap_paise": order.gift_wrap_paise, "wallet_redeemed_paise": order.wallet_redeemed_paise,
             "wallet_redeemed_cash": wallet_service.format_cash(
                 order.wallet_redeemed_paise, store.wallet_cash_value_paise

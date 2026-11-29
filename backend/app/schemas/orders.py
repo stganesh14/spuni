@@ -12,6 +12,7 @@ class CartLineIn(InputModel):
     quantity: int = Field(ge=1, le=10)
     color_id: int | None = Field(default=None, gt=0)
     color_name: SafeText(0, 60) | None = None
+    personalization_text: SafeText(1, 60) | None = None
 
 
 CartLines = Annotated[list[CartLineIn], Field(min_length=1, max_length=30)]
@@ -35,12 +36,16 @@ class QuoteLine(OutputModel):
     product_id: int
     color_id: int | None = None
     color_name: str | None = None
+    personalization_text: str | None = None
     name: str
     slug: str
     image_url: str | None
     unit_price_paise: int
+    personalization_fee_paise: int
     quantity: int
     line_total_paise: int
+    gst_rate_percent: int
+    gst_paise: int
     available_quantity: int
     issue: str | None = None
 
@@ -48,6 +53,7 @@ class QuoteLine(OutputModel):
 class QuoteOut(OutputModel):
     lines: list[QuoteLine]
     subtotal_paise: int
+    gst_paise: int
     shipping_paise: int
     gift_wrap_paise: int
     wallet_balance_paise: int
@@ -114,9 +120,13 @@ class OrderItemOut(OutputModel):
     image_url: str | None
     color_id: int | None = None
     color_name: str | None = None
+    personalization_text: str | None = None
     unit_price_paise: int
+    personalization_fee_paise: int
     quantity: int
     line_total_paise: int
+    gst_rate_percent: int
+    gst_paise: int
 
 
 class OrderEventOut(OutputModel):
@@ -143,6 +153,7 @@ class OrderOut(OutputModel):
     payment_status: str
     email: str
     subtotal_paise: int
+    gst_paise: int
     shipping_paise: int
     gift_wrap_paise: int
     wallet_redeemed_paise: int

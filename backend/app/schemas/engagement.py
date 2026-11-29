@@ -47,6 +47,7 @@ class StoreInfoOut(OutputModel):
     shipping_flat_paise: int
     free_shipping_threshold_paise: int
     gift_wrap_paise: int
+    personalization_fee_paise: int
     wallet_max_redeem_percent: int
     wallet_cash_value_paise: int
     wallet_tier_1_limit_paise: int

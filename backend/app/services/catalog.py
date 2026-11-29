@@ -41,7 +41,7 @@ def product_card(product: Product) -> ProductCard:
         image_url=primary.url if primary else images[0].url if images else None,
         hover_image_url=next((image.url for image in images if image is not primary), None),
         in_stock=product.stock > 0,
-        is_customizable=product.is_customizable,
+        is_personalizable=product.is_personalizable,
         color_count=len(product.colors),
         gender=product.gender,
         category=CategoryRef(id=product.category.id, name=product.category.name, slug=product.category.slug),
@@ -149,7 +149,7 @@ async def list_products(
     min_price: int | None = None,
     max_price: int | None = None,
     in_stock: bool | None = None,
-    customizable: bool | None = None,
+    personalizable: bool | None = None,
     ids: list[int] | None = None,
     sort: SortKey = "featured",
     page: int = 1,
@@ -191,8 +191,8 @@ async def list_products(
         query = query.where(Product.price_paise <= max_price)
     if in_stock:
         query = query.where(Product.stock > 0)
-    if customizable:
-        query = query.where(Product.is_customizable.is_(True))
+    if personalizable:
+        query = query.where(Product.is_personalizable.is_(True))
     if ids:
         query = query.where(Product.id.in_(ids))
 

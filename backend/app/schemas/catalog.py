@@ -58,7 +58,7 @@ class ProductCard(OutputModel):
     image_url: str | None
     hover_image_url: str | None
     in_stock: bool
-    is_customizable: bool
+    is_personalizable: bool
     color_count: int
     gender: str
     category: CategoryRef

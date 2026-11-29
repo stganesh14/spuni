@@ -106,7 +106,7 @@ export interface Product {
   is_active: boolean;
   is_featured: boolean;
   is_bestseller: boolean;
-  is_customizable: boolean;
+  is_personalizable: boolean;
   sort_order: number;
   meta_title: string | null;
   meta_description: string | null;
@@ -147,7 +147,7 @@ export interface ProductIn {
   is_active: boolean;
   is_featured: boolean;
   is_bestseller: boolean;
-  is_customizable: boolean;
+  is_personalizable: boolean;
   sort_order: number;
   meta_title: string | null;
   meta_description: string | null;
@@ -277,6 +277,8 @@ export interface OrderListItem {
   product_id: number | null;
   product_name: string;
   color_name: string | null;
+  personalization_text: string | null;
+  personalization_fee_paise: number;
   product_url: string | null;
 }
 
@@ -287,9 +289,13 @@ export interface OrderItem {
   product_slug: string | null;
   sku: string | null;
   image_url: string | null;
+  personalization_text: string | null;
   unit_price_paise: number;
+  personalization_fee_paise: number;
   quantity: number;
   line_total_paise: number;
+  gst_rate_percent: number;
+  gst_paise: number;
 }
 
 export interface OrderEvent {
@@ -324,6 +330,7 @@ export interface Order {
   payment_status: string;
   email: string;
   subtotal_paise: number;
+  gst_paise: number;
   shipping_paise: number;
   gift_wrap_paise: number;
   wallet_redeemed_paise: number;
@@ -543,6 +550,8 @@ export interface StoreSettings {
   shipping_flat_paise: number;
   free_shipping_threshold_paise: number;
   gift_wrap_paise: number;
+  personalization_fee_paise: number;
+  gst_slabs: GstSlab[];
   gift_card_min_paise: number;
   gift_card_max_paise: number;
   gift_card_validity_days: number;
@@ -553,6 +562,11 @@ export interface StoreSettings {
   customization_marquee_text: string;
   home_media: Record<string, string>;
   updated_at?: string;
+}
+
+export interface GstSlab {
+  max_price_paise: number | null;
+  rate_percent: number;
 }
 
 export interface DashboardPoint {

@@ -2,8 +2,9 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, injec
 import { Router, RouterLink } from '@angular/router';
 import { gsap } from 'gsap';
 
-import { CartService, MAX_QTY } from '../../../core/cart/cart.service';
+import { CartItem, CartService, cartItemKey, MAX_QTY, quoteLineFor } from '../../../core/cart/cart.service';
 import { QuoteService } from '../../../core/cart/quote.service';
+import { StoreService } from '../../../core/cart/store.service';
 import { MotionService } from '../../../core/motion/motion.service';
 import { InrPipe } from '../../pipes/inr.pipe';
 
@@ -16,14 +17,19 @@ import { InrPipe } from '../../pipes/inr.pipe';
 })
 export class CartDrawer {
   protected readonly cart = inject(CartService);
+  protected readonly cartItemKey = cartItemKey;
   protected readonly quotes = inject(QuoteService);
+  protected readonly store = inject(StoreService);
   private readonly motion = inject(MotionService);
   private readonly router = inject(Router);
   private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
   protected readonly maxQty = MAX_QTY;
 
   protected readonly quote = this.quotes.quote;
-  protected readonly issues = computed(() => new Map((this.quote()?.lines ?? []).map((l) => [l.product_id, l])));
+  protected readonly issues = computed(() => {
+    const lines = this.quote()?.lines ?? [];
+    return new Map(this.cart.items().map((item) => [cartItemKey(item), quoteLineFor(item, lines)]));
+  });
   protected readonly subtotal = computed(() => this.quote()?.subtotal_paise ?? this.cart.subtotalHint());
   protected readonly threshold = computed(() => this.quote()?.free_shipping_threshold_paise ?? 0);
   protected readonly toFree = computed(() => Math.max(0, this.threshold() - this.subtotal()));
@@ -59,8 +65,14 @@ export class CartDrawer {
     this.motion.unlockScroll();
   }
 
-  qty(productId: number, value: number): void {
-    this.cart.setQuantity(productId, value);
+  qty(item: CartItem, value: number): void {
+    this.cart.setQuantity(item, value);
+  }
+
+  lineTotal(item: CartItem): number {
+    const quoted = this.issues().get(cartItemKey(item));
+    const fee = item.personalization_text ? (this.store.info()?.personalization_fee_paise ?? 0) : 0;
+    return quoted?.line_total_paise ?? (item.price_paise + fee) * item.quantity;
   }
 
   private animateIn(): void {

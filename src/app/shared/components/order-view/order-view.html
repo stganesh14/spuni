@@ -47,6 +47,10 @@
               @else { {{ it.product_name }} }
               @if (it.color_name) { <small>Color: {{ it.color_name }}</small> }
               <small>{{ it.quantity }} × {{ it.unit_price_paise | inr }}</small>
+              @if (it.personalization_text) {
+                <small>Personalization: “{{ it.personalization_text }}” (+{{ it.personalization_fee_paise | inr }} each)</small>
+              }
+              @if (it.gst_paise) { <small>GST ({{ it.gst_rate_percent }}%): {{ it.gst_paise | inr }}</small> }
             </span>
             <b>{{ it.line_total_paise | inr }}</b>
           </li>
@@ -54,6 +58,7 @@
       </ul>
       <dl class="totals">
         <dt>Subtotal</dt><dd>{{ o.subtotal_paise | inr }}</dd>
+        @if (o.order_type === 'product') { <dt>GST</dt><dd>{{ o.gst_paise | inr }}</dd> }
         @if (o.order_type === 'product') { <dt>Shipping</dt><dd>{{ o.shipping_paise ? (o.shipping_paise | inr) : 'Free' }}</dd> }
         @if (o.gift_wrap_paise) { <dt>Gift wrap</dt><dd>{{ o.gift_wrap_paise | inr }}</dd> }
         @if (o.wallet_redeemed_paise) { <dt>Spuni Cash applied</dt><dd>−{{ o.wallet_redeemed_paise | spuniCash:(store.info()?.wallet_cash_value_paise ?? 100) }} ({{ o.wallet_redeemed_paise | inr }} value)</dd> }

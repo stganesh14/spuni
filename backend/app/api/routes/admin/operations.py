@@ -164,6 +164,8 @@ def _order_row(order: Order) -> AdminOrderRow:
         customer_name=order.ship_name or order.user.full_name, email=order.email, is_gift=order.is_gift,
         items=[AdminOrderItemRow(
             id=item.id, product_id=item.product_id, product_name=item.product_name, color_name=item.color_name,
+            personalization_text=item.personalization_text,
+            personalization_fee_paise=item.personalization_fee_paise,
             product_url=(
                 f"{settings.storefront_url.rstrip('/')}/product/{quote(item.product_slug, safe='')}"
                 if item.product_id is not None and item.product_slug else None

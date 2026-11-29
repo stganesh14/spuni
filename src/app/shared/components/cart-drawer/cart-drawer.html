@@ -31,24 +31,31 @@
     }
 
     <ul class="lines">
-      @for (item of cart.items(); track item.product_id) {
+      @for (item of cart.items(); track cartItemKey(item)) {
         <li class="line">
           <a class="thumb" [routerLink]="['/product', item.slug]">
             @if (item.image_url) { <img [src]="item.image_url" [alt]="item.name" loading="lazy" /> }
           </a>
           <div class="meta">
             <a class="name" [routerLink]="['/product', item.slug]">{{ item.name }}</a>
-            <span class="price">{{ item.price_paise * item.quantity | inr }}</span>
-            @if (issues().get(item.product_id)?.issue; as issue) {
+            <span class="price">{{ lineTotal(item) | inr }}</span>
+            @if (item.color_name) { <span class="muted small">{{ item.color_name }}</span> }
+            @if (item.personalization_text) {
+              <span class="muted small">
+                Personalization: “{{ item.personalization_text }}”
+                (+{{ store.info()?.personalization_fee_paise ?? 0 | inr }} each)
+              </span>
+            }
+            @if (issues().get(cartItemKey(item))?.issue; as issue) {
               <span class="issue"><i class="bi bi-exclamation-triangle"></i> {{ issue }}</span>
             }
             <div class="row">
               <div class="stepper" role="group" [attr.aria-label]="'Quantity for ' + item.name">
-                <button type="button" (click)="qty(item.product_id, item.quantity - 1)" aria-label="Decrease"><i class="bi bi-dash"></i></button>
+                <button type="button" (click)="qty(item, item.quantity - 1)" aria-label="Decrease"><i class="bi bi-dash"></i></button>
                 <span>{{ item.quantity }}</span>
-                <button type="button" (click)="qty(item.product_id, item.quantity + 1)" [disabled]="item.quantity >= maxQty" aria-label="Increase"><i class="bi bi-plus"></i></button>
+                <button type="button" (click)="qty(item, item.quantity + 1)" [disabled]="item.quantity >= maxQty" aria-label="Increase"><i class="bi bi-plus"></i></button>
               </div>
-              <button type="button" class="remove" (click)="cart.remove(item.product_id)">Remove</button>
+              <button type="button" class="remove" (click)="cart.remove(item)">Remove</button>
             </div>
           </div>
         </li>
@@ -60,7 +67,7 @@
         <span>Subtotal</span>
         <strong>{{ subtotal() | inr }}</strong>
       </div>
-      <p class="note">Shipping, gift wrap and Spuni Cash are applied at checkout.</p>
+      <p class="note">GST, shipping, gift wrap and Spuni Cash are calculated at checkout.</p>
       @if (quote()?.has_issues) {
         <p class="issue">Some items need attention before checkout.</p>
       }
