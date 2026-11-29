@@ -96,12 +96,12 @@
             </div>
           </div>
         }
-        @if (p.design_colors.length) {
+        @if (designColors().length) {
           <div class="design-colors" role="group" aria-labelledby="design-colors-label">
             <span id="design-colors-label" class="eyebrow">Colors in this design</span>
             <div class="design-color-summary">
               <div class="design-swatches" aria-hidden="true">
-                @for (color of p.design_colors; track color.id) {
+                @for (color of designColors(); track color.id) {
                   <span class="design-swatch" [style.--swatch]="color.hex_code"></span>
                 }
               </div>

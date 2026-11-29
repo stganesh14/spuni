@@ -61,19 +61,6 @@ class ProductImageIn(InputModel):
     is_primary: bool = False
 
 
-class ProductColorIn(InputModel):
-    name: SafeText(1, 60)
-    hex_code: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]
-    sort_order: int = Field(default=0, ge=0, le=10000)
-
-
-class ProductColorOut(OutputModel):
-    id: int
-    name: str
-    hex_code: str
-    sort_order: int
-
-
 class ProductDesignColorIn(InputModel):
     name: SafeText(1, 60)
     hex_code: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]
@@ -85,6 +72,21 @@ class ProductDesignColorOut(OutputModel):
     name: str
     hex_code: str
     sort_order: int
+
+
+class ProductColorIn(InputModel):
+    name: SafeText(1, 60)
+    hex_code: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]
+    sort_order: int = Field(default=0, ge=0, le=10000)
+    design_colors: list[ProductDesignColorIn] = Field(default_factory=list, max_length=30)
+
+
+class ProductColorOut(OutputModel):
+    id: int
+    name: str
+    hex_code: str
+    sort_order: int
+    design_colors: list[ProductDesignColorOut] = []
 
 
 class ProductIn(InputModel):
@@ -129,6 +131,10 @@ class ProductIn(InputModel):
         design_color_names = [color.name.strip().casefold() for color in self.design_colors]
         if len(set(design_color_names)) != len(design_color_names):
             raise ValueError("design color names must be unique")
+        for color in self.colors:
+            names = [design_color.name.strip().casefold() for design_color in color.design_colors]
+            if len(set(names)) != len(names):
+                raise ValueError(f"design color names must be unique for {color.name}")
         known_colors = set(color_names)
         if any(image.color_name and image.color_name.strip().casefold() not in known_colors for image in self.images):
             raise ValueError("image color must match a product color")

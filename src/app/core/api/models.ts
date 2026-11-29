@@ -89,6 +89,7 @@ export interface ProductColor {
   name: string;
   hex_code: string;
   sort_order: number;
+  design_colors: ProductDesignColor[];
 }
 
 export interface ProductDesignColor {

@@ -290,12 +290,27 @@ def _product_out(product: Product) -> AdminProductOut:
                                     "is_primary": i.is_primary}
                                    for i in product.images],
                            colors=[
-                               {"id": c.id, "name": c.name, "hex_code": c.hex_code, "sort_order": c.sort_order}
+                               {
+                                   "id": c.id,
+                                   "name": c.name,
+                                   "hex_code": c.hex_code,
+                                   "sort_order": c.sort_order,
+                                   "design_colors": [
+                                       {
+                                           "id": design.id,
+                                           "name": design.name,
+                                           "hex_code": design.hex_code,
+                                           "sort_order": design.sort_order,
+                                       }
+                                       for design in c.design_colors
+                                   ],
+                               }
                                for c in getattr(product, "colors", [])
                            ],
                            design_colors=[
                                {"id": c.id, "name": c.name, "hex_code": c.hex_code, "sort_order": c.sort_order}
                                for c in getattr(product, "design_colors", [])
+                               if c.product_color_id is None
                            ])
 
 
@@ -304,7 +319,8 @@ async def _load_product(db: DB, product_id: int) -> Product:
         await db.execute(select(Product).where(Product.id == product_id)
                          .options(selectinload(Product.images), selectinload(Product.category),
                                  selectinload(Product.subcategory), selectinload(Product.child_category),
-                                 selectinload(Product.colors), selectinload(Product.design_colors)))
+                                 selectinload(Product.colors).selectinload(ProductColor.design_colors),
+                                 selectinload(Product.design_colors)))
     ).scalar_one_or_none()
     if product is None:
         raise NotFound("Product not found.")
@@ -325,7 +341,7 @@ async def list_products(
         selectinload(Product.category),
         selectinload(Product.subcategory),
         selectinload(Product.child_category),
-        selectinload(Product.colors),
+        selectinload(Product.colors).selectinload(ProductColor.design_colors),
         selectinload(Product.design_colors),
     )
     if q:
@@ -496,9 +512,15 @@ async def bulk_upload_products(
             product_data["subcategory_id"] = subcategory.id if subcategory else None
             product_data["child_category_id"] = child_category.id if child_category else None
             product_data["colors"] = [
-                {"name": color["name"], "hex_code": color["hex_code"], "sort_order": index}
+                {
+                    "name": color["name"],
+                    "hex_code": color["hex_code"],
+                    "sort_order": index,
+                    "design_colors": color["design_colors"],
+                }
                 for index, color in enumerate(item["colors"])
             ]
+            product_data["design_colors"] = item["design_colors"]
             product = ProductIn.model_validate(product_data)
             if product.sku in seen_skus or product.slug in seen_slugs:
                 raise ValueError("SKU and slug must each be unique within the workbook")
@@ -561,7 +583,9 @@ async def bulk_upload_products(
                 append_legacy_image_ref(name, color["name"])
 
         design_color_order = {
-            color.name.casefold(): index for index, color in enumerate(body.design_colors)
+            color.name.casefold(): index for index, color in enumerate(
+                [*body.design_colors, *(design for variant in body.colors for design in variant.design_colors)]
+            )
         }
         variant_color_order = {
             color.name.casefold(): index for index, color in enumerate(body.colors)
@@ -580,7 +604,10 @@ async def bulk_upload_products(
                 image["filename"].casefold(),
             ),
         )
-        design_color_names = {color.name.casefold(): color.name for color in body.design_colors}
+        design_color_names = {
+            color.name.casefold(): color.name
+            for color in [*body.design_colors, *(design for variant in body.colors for design in variant.design_colors)]
+        }
         variant_color_names = {color.name.casefold(): color.name for color in body.colors}
         for image in folder_images:
             if image["kind"] == "design":
@@ -646,6 +673,7 @@ async def bulk_upload_products(
                 )
                 _sync_colors(product, product_body)
                 _sync_design_colors(product, product_body)
+                _sync_variant_design_colors(product, product_body)
                 db.add(product)
                 await db.flush()
                 _apply_images(product, product_body)
@@ -766,7 +794,7 @@ def _sync_colors(product: Product, body: ProductIn) -> None:
 
 def _sync_design_colors(product: Product, body: ProductIn) -> None:
     submitted_names = {color.name.strip().casefold(): color for color in body.design_colors}
-    for existing in list(product.design_colors):
+    for existing in [color for color in product.design_colors if color.product_color_id is None]:
         key = existing.name.strip().casefold()
         incoming = submitted_names.pop(key, None)
         if incoming is None:
@@ -783,6 +811,31 @@ def _sync_design_colors(product: Product, body: ProductIn) -> None:
         ))
 
 
+def _sync_variant_design_colors(product: Product, body: ProductIn) -> None:
+    incoming_by_name = {color.name.strip().casefold(): color for color in body.colors}
+    for product_color in product.colors:
+        incoming = incoming_by_name.get(product_color.name.strip().casefold())
+        submitted = {
+            design.name.strip().casefold(): design
+            for design in (incoming.design_colors if incoming else [])
+        }
+        for existing in list(product_color.design_colors):
+            design = submitted.pop(existing.name.strip().casefold(), None)
+            if design is None:
+                product_color.design_colors.remove(existing)
+            else:
+                existing.name = design.name.strip()
+                existing.hex_code = design.hex_code
+                existing.sort_order = design.sort_order
+        for design in submitted.values():
+            product_color.design_colors.append(ProductDesignColor(
+                name=design.name.strip(),
+                hex_code=design.hex_code,
+                sort_order=design.sort_order,
+                product=product,
+            ))
+
+
 @router.post("/products", response_model=AdminProductOut, status_code=201)
 async def create_product(body: ProductIn, db: DB) -> AdminProductOut:
     await _validate_product(db, body)
@@ -794,6 +847,7 @@ async def create_product(body: ProductIn, db: DB) -> AdminProductOut:
     )
     _sync_colors(product, body)
     _sync_design_colors(product, body)
+    _sync_variant_design_colors(product, body)
     db.add(product)
     await db.flush()
     _apply_images(product, body)
@@ -809,6 +863,7 @@ async def update_product(product_id: int, body: ProductIn, db: DB) -> AdminProdu
         setattr(product, field, value)
     _sync_colors(product, body)
     _sync_design_colors(product, body)
+    _sync_variant_design_colors(product, body)
     await db.flush()
     removed = _apply_images(product, body)
     await db.commit()

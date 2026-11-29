@@ -8,7 +8,7 @@
   <div>
     <h2 class="section-title">1. Download the Excel template</h2>
     <p class="muted">
-      The Instructions sheet explains child categories, combined design colors, selectable variants, and the SKU image-folder layout.
+      The Instructions sheet explains child categories, per-variant design colors, selectable variants, and the SKU image-folder layout.
     </p>
     <button type="button" class="btn btn-ghost" [disabled]="downloading()" (click)="downloadTemplate()">
       {{ downloading() ? 'Preparing template…' : 'Download Excel template' }}
@@ -18,9 +18,9 @@
   <div>
     <h2 class="section-title">2. Fill in product and color rows</h2>
     <p class="muted">
-      Use child_category_slug when needed. Enter colors combined in one bag in design_colors as
-      <code>Name:#RRGGBB;Name:#RRGGBB</code>. Use color_name and color_hex only for separate shopper-selectable variants.
-      For variants, add one row per option and repeat the same product fields and SKU.
+      Use child_category_slug when needed. On each color_name row, enter that variant's combined colors in design_colors as
+      <code>Name:#RRGGBB;Name:#RRGGBB</code>. Different variants can have different design colors. Leave the color
+      fields blank to set design colors for a product without selectable variants.
     </p>
   </div>
 

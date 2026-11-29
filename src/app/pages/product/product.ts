@@ -221,8 +221,15 @@ export class ProductPage {
     return p?.colors?.find((color) => color.id === this.selectedColorId())?.name ?? null;
   }
 
+  protected readonly designColors = computed(() => {
+    const p = this.p();
+    if (!p) return [];
+    const selected = p.colors.find((color) => color.id === this.selectedColorId());
+    return selected?.design_colors.length ? selected.design_colors : p.design_colors;
+  });
+
   protected designColorNames(): string {
-    return this.p()?.design_colors.map((color) => color.name).join(' / ') ?? '';
+    return this.designColors().map((color) => color.name).join(' / ');
   }
 
   addToBag(): void {

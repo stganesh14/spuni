@@ -37,7 +37,7 @@ async def test_bulk_upload_maps_sku_design_color_and_variant_folders(client, cat
             "slug": "multi-tone-travel-bag",
             "sku": "SPN-BG-900",
             "price_rupees": 4999,
-            "design_colors": "Black:#171717;Tan:#B87945",
+            "design_colors": "Black:#171717;Gold:#C9A227",
             "color_name": "Black",
             "color_hex": "#171717",
         },
@@ -47,7 +47,7 @@ async def test_bulk_upload_maps_sku_design_color_and_variant_folders(client, cat
             "slug": "multi-tone-travel-bag",
             "sku": "SPN-BG-900",
             "price_rupees": 4999,
-            "design_colors": "Black:#171717;Tan:#B87945",
+            "design_colors": "Tan:#B87945;Cream:#F4E8D0",
             "color_name": "Tan",
             "color_hex": "#B87945",
         },
@@ -88,7 +88,11 @@ async def test_bulk_upload_maps_sku_design_color_and_variant_folders(client, cat
     product = await client.get("/api/v1/products/multi-tone-travel-bag")
     assert product.status_code == 200, product.text
     result = product.json()
-    assert [color["name"] for color in result["design_colors"]] == ["Black", "Tan"]
+    assert result["design_colors"] == []
     assert [color["name"] for color in result["colors"]] == ["Black", "Tan"]
+    assert [
+        [design["name"] for design in color["design_colors"]]
+        for color in result["colors"]
+    ] == [["Black", "Gold"], ["Tan", "Cream"]]
     assert len(result["images"]) == 5
     assert sum(image["color_id"] is not None for image in result["images"]) == 2

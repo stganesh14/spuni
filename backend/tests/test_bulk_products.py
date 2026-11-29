@@ -78,7 +78,7 @@ def test_parse_previous_workbook_groups_variant_rows_and_keeps_filename_compatib
 
     assert errors == []
     assert product["shared"]["price_paise"] == 399900
-    assert product["shared"]["design_colors"] == []
+    assert product["design_colors"] == []
     assert product["common_images"] == ["front.jpg"]
     assert [color["name"] for color in product["colors"]] == ["Black", "Tan"]
     assert product["colors"][0]["images"] == ["black-front.jpg", "black-back.jpg"]
@@ -91,7 +91,7 @@ def test_parse_workbook_accepts_a_product_without_colors_or_images() -> None:
     assert errors == []
     assert product["colors"] == []
     assert product["common_images"] == []
-    assert product["shared"]["design_colors"] == []
+    assert product["design_colors"] == []
     assert product["shared"]["is_active"] is True
     assert product["shared"]["is_featured"] is False
 
@@ -124,10 +124,27 @@ def test_parse_workbook_reads_child_category_and_design_color_palette() -> None:
 
     assert errors == []
     assert product["shared"]["child_category_slug"] == "wallets-classic-bifold"
-    assert product["shared"]["design_colors"] == [
+    assert product["design_colors"] == [
         {"name": "Black", "hex_code": "#171717", "sort_order": 0},
         {"name": "Tan", "hex_code": "#B87945", "sort_order": 1},
     ]
+
+
+def test_parse_workbook_assigns_design_colors_to_each_color_variant() -> None:
+    rows = [
+        _product_row(color_name="Black", color_hex="#171717", design_colors="Black:#171717;Gold:#C9A227"),
+        _product_row(color_name="Tan", color_hex="#B87945", design_colors="Tan:#B87945;Cream:#F4E8D0"),
+    ]
+
+    products, errors = parse_workbook(_workbook_bytes(rows))
+    [product] = products
+
+    assert errors == []
+    assert product["design_colors"] == []
+    assert [
+        [design["name"] for design in color["design_colors"]]
+        for color in product["colors"]
+    ] == [["Black", "Gold"], ["Tan", "Cream"]]
 
 
 def test_parse_workbook_rejects_duplicate_design_color_names() -> None:
@@ -176,6 +193,6 @@ def test_parse_workbook_keeps_valid_products_when_another_product_has_bad_rows()
         {
             "row": 3,
             "sku": "SPN-WL-001",
-            "message": "all rows for SKU SPN-WL-001 must have identical product details, including design_colors",
+            "message": "all rows for SKU SPN-WL-001 must have identical product details",
         }
     ]

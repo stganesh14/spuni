@@ -102,28 +102,28 @@ def build_template() -> bytes:
             "fields blank.",
         ),
         (
-            "3. Colors within one design",
-            "Use design_colors for colors that appear together on the same bag. Enter "
-            "name and hex pairs separated by semicolons, for example Black:#171717;Tan:#B87945. These colors are "
-            "displayed together and are not shopper-selectable variants.",
+            "3. Design colors for each variant",
+            "On each color_name row, use design_colors for the colors combined in that selectable variant. "
+            "Enter name and hex pairs separated by semicolons, for example Black:#171717;Tan:#B87945. "
+            "Different color_name rows can have different design_colors.",
         ),
         (
             "4. Selectable color variants",
             "color_name and color_hex are separate versions a shopper can choose, such "
-            "as a Black version or a Tan version. Use one row per selectable variant; leave both fields blank for a "
-            "product without variants. Do not use these fields for colors combined on one bag.",
+            "as a Black version or a Tan version. Use one row per selectable variant. Leave both blank for a product "
+            "without variants; in that case, design_colors applies to the whole product.",
         ),
         (
             "5. Repeat product details",
-            "For all rows with the same SKU, keep every product field (columns A:Y, "
-            "including design_colors) identical. Only color_name and color_hex may differ between variant rows. "
-            "The SKU and slug are entered once per product, not once per photo.",
+            "For all rows with the same SKU, keep product details identical. Only color_name, color_hex and "
+            "design_colors may differ between selectable-variant rows. The SKU and slug identify one product.",
         ),
         (
             "6. Add product photos",
             "In the selected image folder, create this structure: SKU/Common/front.jpg for "
             "product-wide photos, and SKU/Black/detail.jpg or SKU/Tan/detail.jpg for photos grouped by a design color. "
-            "Common and design-color photos all appear in the same product gallery; they are not filtered by color.",
+            "Common and design-color photos appear in the product gallery; use Variants folders for photos that "
+            "should change with the selected color.",
         ),
         (
             "7. Add variant-specific photos (optional)",
@@ -160,10 +160,15 @@ def build_template() -> bytes:
             "All selectable-variant rows for one SKU are treated as a single product.",
         ),
         (
-            "Example: one multicolour bag",
-            "Use one row with SKU=SPN-BG-001 and design_colors=Black:#171717;Tan:#B87945. "
-            "Place photos in SPN-BG-001/Common/ and SPN-BG-001/Black/ or /Tan/. The swatches describe one combined "
-            "design; the photos all belong to the same product gallery.",
+            "Example: variant-specific designs",
+            "Use two rows with the same SKU. Row 1 has color_name=Black and design_colors=Black:#171717;Gold:#C9A227. "
+            "Row 2 has color_name=Tan and design_colors=Tan:#B87945;Cream:#F4E8D0. The colors shown in the product "
+            "page change when the shopper selects Black or Tan.",
+        ),
+        (
+            "Example: one multicolour product without variants",
+            "Leave color_name and color_hex blank and set design_colors=Black:#171717;Tan:#B87945. "
+            "Those colors describe the entire product.",
         ),
         (
             "Example: selectable variants",
@@ -452,8 +457,8 @@ def parse_workbook(data: bytes) -> tuple[list[dict[str, Any]], list[dict[str, An
                 "sort_order": _integer(row.get("sort_order"), "sort_order", 0, 10_000),
                 "meta_title": _optional_text(row.get("meta_title")),
                 "meta_description": _optional_text(row.get("meta_description")),
-                "design_colors": _design_colors(row.get("design_colors")),
             }
+            design_colors = _design_colors(row.get("design_colors"))
             color_name = _optional_text(row.get("color_name"))
             color_hex = _optional_text(row.get("color_hex"))
             if bool(color_name) != bool(color_hex):
@@ -464,10 +469,20 @@ def parse_workbook(data: bytes) -> tuple[list[dict[str, Any]], list[dict[str, An
                 raise ValueError("color_images can only be used on a row with a color_name")
             existing = grouped.get(sku)
             if existing is None:
-                existing = {"shared": shared, "common_images": [], "colors": [], "row": row_number}
+                existing = {
+                    "shared": shared,
+                    "design_colors": [],
+                    "has_default_design_colors": False,
+                    "mode": "variant" if color_name else "default",
+                    "common_images": [],
+                    "colors": [],
+                    "row": row_number,
+                }
                 grouped[sku] = existing
             elif existing["shared"] != shared:
-                raise ValueError(f"all rows for SKU {sku} must have identical product details, including design_colors")
+                raise ValueError(f"all rows for SKU {sku} must have identical product details")
+            elif existing["mode"] != ("variant" if color_name else "default"):
+                raise ValueError(f"all rows for SKU {sku} must either define variants or leave color fields blank")
             prior_common = {name.casefold() for name in existing["common_images"]}
             for name in common_images:
                 if name.casefold() not in prior_common:
@@ -477,7 +492,17 @@ def parse_workbook(data: bytes) -> tuple[list[dict[str, Any]], list[dict[str, An
                 color_key = color_name.casefold()
                 if any(item["name"].casefold() == color_key for item in existing["colors"]):
                     raise ValueError(f"color {color_name} is listed more than once for SKU {sku}")
-                existing["colors"].append({"name": color_name, "hex_code": color_hex, "images": color_images})
+                existing["colors"].append({
+                    "name": color_name,
+                    "hex_code": color_hex,
+                    "design_colors": design_colors,
+                    "images": color_images,
+                })
+            elif existing["has_default_design_colors"] and existing["design_colors"] != design_colors:
+                raise ValueError(f"all rows for SKU {sku} must use the same product-level design_colors")
+            else:
+                existing["design_colors"] = design_colors
+                existing["has_default_design_colors"] = True
         except ValueError as exc:
             errors.append({"row": row_number, "sku": sku or None, "message": str(exc)})
             if sku:

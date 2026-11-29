@@ -153,6 +153,10 @@ class ProductColor(IdMixin, TimestampMixin, Base):
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
     product: Mapped[Product] = relationship(back_populates="colors")
+    design_colors: Mapped[list["ProductDesignColor"]] = relationship(
+        back_populates="color", cascade="all, delete-orphan",
+        order_by="(ProductDesignColor.sort_order, ProductDesignColor.id)",
+    )
 
 
 class ProductDesignColor(IdMixin, TimestampMixin, Base):
@@ -161,17 +165,28 @@ class ProductDesignColor(IdMixin, TimestampMixin, Base):
         CheckConstraint("length(trim(name)) >= 1", name="product_design_color_name_len"),
         CheckConstraint("hex_code ~ '^#[0-9A-Fa-f]{6}$'", name="product_design_color_hex_format"),
         CheckConstraint("sort_order >= 0", name="product_design_color_sort_order_non_negative"),
-        UniqueConstraint("product_id", "name", name="uq_product_design_color_name"),
+        UniqueConstraint("product_color_id", "name", name="uq_product_design_color_variant_name"),
+        Index(
+            "uq_product_design_color_default_name",
+            "product_id",
+            "name",
+            unique=True,
+            postgresql_where=text("product_color_id IS NULL"),
+        ),
     )
 
     product_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    product_color_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("product_colors.id", ondelete="CASCADE"), index=True
     )
     name: Mapped[str] = mapped_column(String(60), nullable=False)
     hex_code: Mapped[str] = mapped_column(String(7), nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
     product: Mapped[Product] = relationship(back_populates="design_colors")
+    color: Mapped[ProductColor | None] = relationship(back_populates="design_colors")
 
 
 class MediaAsset(IdMixin, TimestampMixin, Base):

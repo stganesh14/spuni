@@ -90,6 +90,30 @@
                   <button type="button" class="btn btn-ghost btn-sm danger-text" (click)="removeColor(color.id)"
                           [attr.aria-label]="'Remove ' + color.name">Remove</button>
                 </div>
+                <div class="variant-design-colors">
+                  <span class="small muted">Colors in the {{ color.name }} design</span>
+                  @for (design of color.design_colors; track design.id) {
+                    <div class="color-option-row">
+                      <input class="input" [value]="design.name" maxlength="60" aria-label="Variant design color name"
+                             (input)="updateVariantDesignColor(color.id, design.id, 'name', $any($event.target).value)" />
+                      <input type="color" [value]="design.hex_code" aria-label="Variant design color swatch"
+                             (input)="updateVariantDesignColor(color.id, design.id, 'hex_code', $any($event.target).value)" />
+                      <button type="button" class="btn btn-ghost btn-sm danger-text"
+                              (click)="removeVariantDesignColor(color.id, design.id)"
+                              [attr.aria-label]="'Remove ' + design.name + ' from ' + color.name">Remove</button>
+                    </div>
+                  }
+                  <div class="color-option-row">
+                    <input class="input" [value]="color.new_design_color_name" maxlength="60"
+                           [placeholder]="'Design color for ' + color.name" aria-label="New variant design color name"
+                           (input)="updateVariantDesignDraft(color.id, $any($event.target).value)" />
+                    <input type="color" [value]="color.new_design_color_hex" aria-label="New variant design color swatch"
+                           (input)="updateVariantDesignHex(color.id, $any($event.target).value)" />
+                    <button type="button" class="btn btn-ghost btn-sm" (click)="addVariantDesignColor(color.id)">
+                      Add design color
+                    </button>
+                  </div>
+                </div>
               }
               <div class="color-option-row">
                 <input class="input" formControlName="new_color_name" maxlength="60" placeholder="Color name" aria-label="New color name" />
@@ -99,8 +123,10 @@
               @if (colorError()) { <p class="field-error" role="alert">{{ colorError() }}</p> }
             </div>
             <div class="span-2">
-              <span class="small muted">Colors used together in this design</span>
-              <p class="small muted">For one product made with multiple colors. These do not create selectable variants.</p>
+              <span class="small muted">Product-level default design colors</span>
+              <p class="small muted">
+                Use when the product has no selectable variants. Variant designs are set under each color above.
+              </p>
               @for (color of designColors(); track color.id) {
                 <div class="color-option-row">
                   <input class="input" [value]="color.name" maxlength="60" aria-label="Design color name"

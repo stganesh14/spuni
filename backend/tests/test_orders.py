@@ -64,6 +64,13 @@ async def test_personalization_is_priced_and_snapshotted(client, catalog):
     assert quote["gst_paise"] == 20990
 
     token = await login(client, "personalization@example.com")
+    tampered_checkout = await client.post("/api/v1/checkout", headers=auth(token), json={
+        "items": [{**line, "unit_price_paise": 1}],
+        "address": ADDRESS,
+        "idempotency_key": uuid.uuid4().hex,
+    })
+    assert tampered_checkout.status_code == 422
+
     checkout = await client.post("/api/v1/checkout", headers=auth(token), json={
         "items": [line],
         "address": ADDRESS,
@@ -71,6 +78,7 @@ async def test_personalization_is_priced_and_snapshotted(client, catalog):
     })
     assert checkout.status_code == 200, checkout.text
     assert checkout.json()["amount_paise"] == 440790
+    assert fake_razorpay.orders[checkout.json()["provider_order_id"]]["amount"] == 440790
 
     order = await client.get(f"/api/v1/orders/{checkout.json()['order_number']}", headers=auth(token))
     assert order.status_code == 200, order.text

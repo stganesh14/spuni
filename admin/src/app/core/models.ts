@@ -69,10 +69,17 @@ export interface ProductColor {
   name: string;
   hex_code: string;
   sort_order: number;
+  design_colors: ProductDesignColor[];
 }
 
 export interface ProductDesignColor {
   id: number;
+  name: string;
+  hex_code: string;
+  sort_order: number;
+}
+
+export interface ProductDesignColorIn {
   name: string;
   hex_code: string;
   sort_order: number;
@@ -152,7 +159,7 @@ export interface ProductIn {
   meta_title: string | null;
   meta_description: string | null;
   images: { url: string; alt: string | null; color_id?: number | null; color_name?: string | null; is_primary?: boolean }[];
-  colors: { name: string; hex_code: string; sort_order: number }[];
+  colors: { name: string; hex_code: string; sort_order: number; design_colors: ProductDesignColorIn[] }[];
   design_colors: { name: string; hex_code: string; sort_order: number }[];
 }
 

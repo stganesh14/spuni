@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.errors import NotFound
-from app.models import Category, Launch, LaunchSubscription, Product
+from app.models import Category, Launch, LaunchSubscription, Product, ProductColor
 from app.models.enums import LaunchStatus
 from app.schemas.catalog import (
     CategoryOut,
@@ -87,7 +87,21 @@ def product_detail(product: Product, related: list[Product]) -> ProductDetail:
             for img in product.images
         ],
         colors=[
-            ProductColorOut(id=color.id, name=color.name, hex_code=color.hex_code, sort_order=color.sort_order)
+            ProductColorOut(
+                id=color.id,
+                name=color.name,
+                hex_code=color.hex_code,
+                sort_order=color.sort_order,
+                design_colors=[
+                    ProductDesignColorOut(
+                        id=design.id,
+                        name=design.name,
+                        hex_code=design.hex_code,
+                        sort_order=design.sort_order,
+                    )
+                    for design in color.design_colors
+                ],
+            )
             for color in getattr(product, "colors", [])
         ],
         design_colors=[
@@ -95,6 +109,7 @@ def product_detail(product: Product, related: list[Product]) -> ProductDetail:
                 id=color.id, name=color.name, hex_code=color.hex_code, sort_order=color.sort_order
             )
             for color in getattr(product, "design_colors", [])
+            if color.product_color_id is None
         ],
         meta_title=product.meta_title,
         meta_description=product.meta_description,
@@ -112,7 +127,7 @@ def _active_products() -> Select:
             selectinload(Product.category),
             selectinload(Product.subcategory),
             selectinload(Product.child_category),
-            selectinload(Product.colors),
+            selectinload(Product.colors).selectinload(ProductColor.design_colors),
             selectinload(Product.design_colors),
         )
     )

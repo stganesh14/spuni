@@ -12,18 +12,19 @@ class ImageOut(OutputModel):
     is_primary: bool = False
 
 
-class ProductColorOut(OutputModel):
-    id: int
-    name: str
-    hex_code: str
-    sort_order: int
-
-
 class ProductDesignColorOut(OutputModel):
     id: int
     name: str
     hex_code: str
     sort_order: int
+
+
+class ProductColorOut(OutputModel):
+    id: int
+    name: str
+    hex_code: str
+    sort_order: int
+    design_colors: list[ProductDesignColorOut] = []
 
 
 class CategoryOut(OutputModel):

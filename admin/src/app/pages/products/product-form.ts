@@ -78,6 +78,10 @@ function compareAtValidator(g: unknown): ValidationErrors | null {
 }
 
 type ProductForm = ReturnType<typeof buildForm>;
+type ProductColorEditor = ProductColor & {
+  new_design_color_name: string;
+  new_design_color_hex: string;
+};
 
 @Component({
   selector: 'app-product-form',
@@ -97,7 +101,7 @@ export class ProductFormPage {
   protected readonly images = signal<GalleryImage[]>([]);
   protected readonly categories = signal<Category[]>([]);
   protected readonly product = signal<Product | null>(null);
-  protected readonly colors = signal<ProductColor[]>([]);
+  protected readonly colors = signal<ProductColorEditor[]>([]);
   protected readonly designColors = signal<ProductDesignColor[]>([]);
   protected readonly loading = signal(true);
   protected readonly loadError = signal<string | null>(null);
@@ -189,7 +193,11 @@ export class ProductFormPage {
       meta_title: p.meta_title ?? '',
       meta_description: p.meta_description ?? '',
     });
-    this.colors.set(p.colors ?? []);
+    this.colors.set((p.colors ?? []).map((color) => ({
+      ...color,
+      new_design_color_name: '',
+      new_design_color_hex: '#000000',
+    })));
     this.designColors.set(p.design_colors ?? []);
     this.images.set(p.images.map((i) => ({
       url: i.url,
@@ -234,7 +242,15 @@ export class ProductFormPage {
       this.colorError.set('Color names must be unique.');
       return;
     }
-    this.colors.update((colors) => [...colors, { id: this.nextDraftColorId--, name, hex_code: hex, sort_order: colors.length }]);
+    this.colors.update((colors) => [...colors, {
+      id: this.nextDraftColorId--,
+      name,
+      hex_code: hex,
+      sort_order: colors.length,
+      design_colors: [],
+      new_design_color_name: '',
+      new_design_color_hex: '#000000',
+    }]);
     this.form.controls.new_color_name.setValue('');
     this.colorError.set(null);
   }
@@ -283,9 +299,87 @@ export class ProductFormPage {
       .map((color, sort_order) => ({ ...color, sort_order })));
   }
 
+  protected addVariantDesignColor(colorId: number): void {
+    const color = this.colors().find((item) => item.id === colorId);
+    const name = color?.new_design_color_name.trim() ?? '';
+    const hex = color?.new_design_color_hex ?? '#000000';
+    if (!color || !name) {
+      this.designColorError.set('Enter a design color name.');
+      return;
+    }
+    if (color.design_colors.length >= 30) {
+      this.designColorError.set('A color variant can have up to 30 design colors.');
+      return;
+    }
+    if (color.design_colors.some((item) => item.name.trim().toLowerCase() === name.toLowerCase())) {
+      this.designColorError.set('Design color names must be unique within each variant.');
+      return;
+    }
+    this.colors.update((colors) => colors.map((item) => item.id === colorId
+      ? {
+          ...item,
+          design_colors: [...item.design_colors, {
+            id: this.nextDraftDesignColorId--,
+            name,
+            hex_code: hex,
+            sort_order: item.design_colors.length,
+          }],
+          new_design_color_name: '',
+        }
+      : item));
+    this.designColorError.set(null);
+  }
+
+  protected updateVariantDesignColor(
+    colorId: number,
+    designColorId: number,
+    field: 'name' | 'hex_code',
+    value: string,
+  ): void {
+    this.colors.update((colors) => colors.map((color) => color.id === colorId
+      ? {
+          ...color,
+          design_colors: color.design_colors.map((design) =>
+            design.id === designColorId ? { ...design, [field]: value } : design),
+        }
+      : color));
+  }
+
+  protected updateVariantDesignDraft(colorId: number, value: string): void {
+    this.colors.update((colors) => colors.map((color) => color.id === colorId
+      ? { ...color, new_design_color_name: value }
+      : color));
+  }
+
+  protected updateVariantDesignHex(colorId: number, value: string): void {
+    this.colors.update((colors) => colors.map((color) => color.id === colorId
+      ? { ...color, new_design_color_hex: value }
+      : color));
+  }
+
+  protected removeVariantDesignColor(colorId: number, designColorId: number): void {
+    this.colors.update((colors) => colors.map((color) => color.id === colorId
+      ? {
+          ...color,
+          design_colors: color.design_colors
+            .filter((design) => design.id !== designColorId)
+            .map((design, sort_order) => ({ ...design, sort_order })),
+        }
+      : color));
+  }
+
   private payload(): ProductIn {
     const v = this.form.getRawValue();
-    const colors = this.colors().map(({ name, hex_code, sort_order }) => ({ name: name.trim(), hex_code, sort_order }));
+    const colors = this.colors().map(({ name, hex_code, sort_order, design_colors }) => ({
+      name: name.trim(),
+      hex_code,
+      sort_order,
+      design_colors: design_colors.map(({ name: designName, hex_code: designHex, sort_order: designOrder }) => ({
+        name: designName.trim(),
+        hex_code: designHex,
+        sort_order: designOrder,
+      })),
+    }));
     const design_colors = this.designColors().map(({ name, hex_code, sort_order }) => ({
       name: name.trim(),
       hex_code,
@@ -358,6 +452,14 @@ export class ProductFormPage {
       }
     } else {
       this.designColorError.set(null);
+    }
+    for (const color of this.colors()) {
+      if (!color.new_design_color_name.trim()) continue;
+      this.addVariantDesignColor(color.id);
+      if (this.designColorError()) {
+        this.formError.set('Please fix the variant design color entry before saving.');
+        return;
+      }
     }
     this.saving.set(true);
     try {
