@@ -203,6 +203,10 @@ export class ProductPage {
     return p?.colors?.find((color) => color.id === this.selectedColorId())?.name ?? null;
   }
 
+  protected designColorNames(): string {
+    return this.p()?.design_colors.map((color) => color.name).join(' / ') ?? '';
+  }
+
   addToBag(): void {
     const p = this.p();
     if (!p || p.stock_status === 'out_of_stock' || this.colorSelectionRequired()) return;

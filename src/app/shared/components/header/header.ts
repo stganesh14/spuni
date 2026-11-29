@@ -81,7 +81,7 @@ export class Header {
 
   protected readonly headerText2 = computed(() => {
     const items = this.textItems(this.store.info()?.header_text_2);
-    return items.length ? items.slice(0, 1) : ['Handcrafted slaughter-free leather, Chennai'];
+    return items.length ? items.slice(0, 1) : ['Handcrafted sustainable leather, Chennai'];
   });
 
   /** Product lists for the Men / Women panels, grouped by category. */

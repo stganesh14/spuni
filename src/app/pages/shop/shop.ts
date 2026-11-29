@@ -75,6 +75,20 @@ export class ShopPage {
   protected readonly categories = signal<Category[]>([]);
   protected readonly subcategory = signal<Category | null>(null);
   protected readonly category = computed(() => this.categories().find((c) => c.slug === this.slug()) ?? null);
+  protected readonly childCategory = computed(() =>
+    this.catalogKind() === 'child-category' ? this.subcategory() : null,
+  );
+  protected readonly displayCategory = computed(() =>
+    this.childCategory()
+      ?? (this.catalogKind() === 'subcategory' ? this.subcategory() : this.category()),
+  );
+  protected readonly browseCategories = computed(() =>
+    this.catalogKind() === 'subcategory'
+      ? this.subcategory()?.subcategories ?? []
+      : this.catalogKind() === 'category'
+        ? this.category()?.subcategories ?? []
+        : [],
+  );
   protected readonly categoryMissing = computed(() =>
     this.catalogKind() === 'category'
       && !!this.slug()
@@ -95,6 +109,7 @@ export class ShopPage {
   private readonly query = computed<ProductQuery>(() => ({
     category: this.catalogKind() === 'category' ? (this.slug() ?? null) : null,
     subcategory: this.catalogKind() === 'subcategory' ? (this.slug() ?? null) : null,
+    child_category: this.catalogKind() === 'child-category' ? (this.slug() ?? null) : null,
     gender: this.genderValue(),
     q: this.search() || null,
     sort: this.sortValue(),
@@ -127,7 +142,7 @@ export class ShopPage {
   );
 
   protected readonly heading = computed(() => {
-    if (this.subcategory()) return this.subcategory()!.name;
+    if (this.displayCategory()) return this.displayCategory()!.name;
     if (this.category()) return this.category()!.name;
     if (this.search()) return `Results for “${this.search()}”`;
     if (this.genderValue() === 'men') return 'For him';
@@ -137,12 +152,17 @@ export class ShopPage {
 
   constructor() {
     effect(() => {
-      const subcategorySlug = this.catalogKind() === 'subcategory' ? this.slug() : undefined;
+      const subcategorySlug = this.catalogKind() === 'subcategory' || this.catalogKind() === 'child-category'
+        ? this.slug()
+        : undefined;
       if (!subcategorySlug) {
         this.subcategory.set(null);
         return;
       }
-      this.api.subcategory(subcategorySlug).subscribe({
+      const request = this.catalogKind() === 'child-category'
+        ? this.api.childCategory(subcategorySlug)
+        : this.api.subcategory(subcategorySlug);
+      request.subscribe({
         next: (subcategory) => this.subcategory.set(subcategory),
         error: () => this.subcategory.set(null),
       });
@@ -158,17 +178,21 @@ export class ShopPage {
 
     effect(() => {
       const cat = this.category();
+      const displayCategory = this.displayCategory();
       const heading = this.heading();
       untracked(() =>
         this.seo.set({
           title: heading,
-          description: cat?.description ?? 'Shop handcrafted slaughter-free leather bags, wallets, belts and travel goods.',
-          image: cat?.image_url,
-          path: this.catalogKind() === 'subcategory' && this.slug()
-            ? `/subcategory/${this.slug()}`
-            : this.slug()
-              ? `/category/${this.slug()}`
-              : '/shop',
+          description: displayCategory?.description ?? cat?.description
+            ?? 'Shop handcrafted sustainable leather bags, wallets, belts and travel goods.',
+          image: displayCategory?.image_url ?? cat?.image_url,
+          path: this.slug()
+            ? this.catalogKind() === 'child-category'
+              ? `/child-category/${this.slug()}`
+              : this.catalogKind() === 'subcategory'
+                ? `/subcategory/${this.slug()}`
+                : `/category/${this.slug()}`
+            : '/shop',
         }),
       );
     });
@@ -176,6 +200,12 @@ export class ShopPage {
     effect(() => {
       if (!this.state().loading) untracked(() => setTimeout(() => this.motion.refresh(), 100));
     });
+  }
+
+  protected browseLink(slug: string): string[] {
+    return this.catalogKind() === 'subcategory'
+      ? ['/child-category', slug]
+      : ['/subcategory', slug];
   }
 
   setParam(key: string, value: string | null): void {

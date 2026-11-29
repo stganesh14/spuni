@@ -2,23 +2,33 @@
   <header class="hero-band container">
     <nav class="crumbs" aria-label="Breadcrumb">
       <a routerLink="/">Home</a><span>/</span>
-      @if (slug()) { <a routerLink="/shop">Shop</a><span>/</span><span aria-current="page">{{ category()?.name ?? slug() }}</span> }
+      @if (slug()) {
+        <a routerLink="/shop">Shop</a><span>/</span>
+        @if (displayCategory()?.parent; as parent) {
+          <a [routerLink]="catalogKind() === 'child-category' ? ['/subcategory', parent.slug] : ['/category', parent.slug]">
+            {{ parent.name }}
+          </a><span>/</span>
+        }
+        <span aria-current="page">{{ displayCategory()?.name ?? slug() }}</span>
+      }
       @else { <span aria-current="page">Shop</span> }
     </nav>
 
-    <div class="band" [class.has-image]="category()?.image_url">
+    <div class="band" [class.has-image]="displayCategory()?.image_url">
       <div class="band-copy">
-        <span class="eyebrow">{{ state().loading ? 'Loading' : total() + (total() === 1 ? ' piece' : ' pieces') }}</span>
+        @if (!slug()) {
+          <span class="eyebrow">{{ state().loading ? 'Loading' : total() + (total() === 1 ? ' piece' : ' pieces') }}</span>
+        }
         @for (h of [heading()]; track h) {
           <h1 class="display" appRevealText="chars">{{ h }}</h1>
         }
-        @if (category()?.tagline) { <p class="lead">{{ category()!.tagline }}</p> }
+        @if (displayCategory()?.tagline) { <p class="lead">{{ displayCategory()!.tagline }}</p> }
         @else if (!slug()) { <p class="lead">Cut, stitched and burnished by hand in Chennai. Find the piece that becomes part of your story.</p> }
       </div>
-      @if (category()?.image_url) {
+      @if (displayCategory()?.image_url) {
         <div class="band-media">
-          <img [src]="category()!.image_url" [alt]="category()!.name" [appZoomable]="category()!.image_url"
-               [zoomTitle]="category()!.name" />
+          <img [src]="displayCategory()!.image_url" [alt]="displayCategory()!.name"
+               [appZoomable]="displayCategory()!.image_url" [zoomTitle]="displayCategory()!.name" />
         </div>
       }
     </div>
@@ -33,13 +43,25 @@
       }
     </div>
 
-    @if (slug() && category()?.subcategories?.length) {
-      <section class="subcategory-grid" aria-label="Subcategories">
-        @for (sub of category()!.subcategories; track sub.slug) {
-          <a class="subcategory-card" [routerLink]="['/subcategory', sub.slug]">
-            <span>{{ sub.name }}</span>
-            <i class="bi bi-arrow-right"></i>
-          </a>
+    @if (slug() && browseCategories().length) {
+      <section class="subcategory-grid" [attr.aria-label]="catalogKind() === 'subcategory' ? 'Child categories' : 'Subcategories'">
+        @for (sub of browseCategories(); track sub.slug) {
+          <article class="subcategory-card">
+            <a class="subcategory-link" [routerLink]="browseLink(sub.slug)">
+              <span>{{ sub.name }}</span>
+              <i class="bi bi-arrow-right"></i>
+            </a>
+            @if (catalogKind() === 'category' && sub.subcategories?.length) {
+              <details class="nested-category-list">
+                <summary>Browse types <i class="bi bi-chevron-down"></i></summary>
+                <div>
+                  @for (child of sub.subcategories; track child.slug) {
+                    <a [routerLink]="['/child-category', child.slug]">{{ child.name }}</a>
+                  }
+                </div>
+              </details>
+            }
+          </article>
         }
       </section>
     }

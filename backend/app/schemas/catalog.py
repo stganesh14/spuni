@@ -19,6 +19,13 @@ class ProductColorOut(OutputModel):
     sort_order: int
 
 
+class ProductDesignColorOut(OutputModel):
+    id: int
+    name: str
+    hex_code: str
+    sort_order: int
+
+
 class CategoryOut(OutputModel):
     id: int
     name: str
@@ -30,12 +37,14 @@ class CategoryOut(OutputModel):
     sort_order: int
     product_count: int = 0
     subcategories: list["CategoryRef"] = []
+    parent: "CategoryRef | None" = None
 
 
 class CategoryRef(OutputModel):
     id: int
     name: str
     slug: str
+    subcategories: list["CategoryRef"] = []
 
 
 class ProductCard(OutputModel):
@@ -53,6 +62,8 @@ class ProductCard(OutputModel):
     color_count: int
     gender: str
     category: CategoryRef
+    subcategory: CategoryRef | None = None
+    child_category: CategoryRef | None = None
 
 
 class ProductDetail(ProductCard):
@@ -67,6 +78,7 @@ class ProductDetail(ProductCard):
     care_instructions: str | None
     images: list[ImageOut]
     colors: list[ProductColorOut] = []
+    design_colors: list[ProductDesignColorOut] = []
     meta_title: str | None
     meta_description: str | None
     related: list[ProductCard] = []
@@ -90,6 +102,12 @@ class MenuSubcategory(OutputModel):
     name: str
     slug: str
     image_url: str | None
+    child_categories: list["MenuChildCategory"] = []
+
+
+class MenuChildCategory(OutputModel):
+    name: str
+    slug: str
 
 
 class MenuOut(OutputModel):

@@ -86,6 +86,102 @@
   }
 }
 
+.gift-bow {
+  position: absolute;
+  z-index: 2;
+  top: 12%;
+  left: 50%;
+  width: 76px;
+  height: 66px;
+  transform-origin: 50% 20%;
+  filter: drop-shadow(0 5px 5px rgba(43, 27, 18, 0.3));
+  animation: bow-sway 5s ease-in-out infinite;
+}
+
+.bow-loop,
+.bow-tail,
+.bow-knot {
+  position: absolute;
+  display: block;
+  background: linear-gradient(145deg, #a84643, #702324);
+}
+
+.bow-loop {
+  top: 5px;
+  width: 34px;
+  height: 23px;
+  border: 2px solid rgba(255, 228, 203, 0.65);
+  border-radius: 75% 30% 70% 35%;
+  box-shadow: inset 0 0 0 2px rgba(112, 35, 36, 0.35);
+}
+
+.loop-left {
+  left: 5px;
+  transform: rotate(25deg);
+  animation: bow-loop-left 3.4s ease-in-out infinite;
+}
+
+.loop-right {
+  right: 5px;
+  transform: scaleX(-1) rotate(25deg);
+  animation: bow-loop-right 3.4s ease-in-out infinite;
+}
+
+.bow-tail {
+  top: 24px;
+  width: 17px;
+  height: 37px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
+  transform-origin: 50% 0;
+}
+
+.tail-left {
+  left: 19px;
+  transform: rotate(18deg);
+  animation: bow-tail-left 2.8s ease-in-out infinite;
+}
+
+.tail-right {
+  right: 19px;
+  transform: rotate(-18deg);
+  animation: bow-tail-right 2.8s ease-in-out infinite;
+}
+
+.bow-knot {
+  top: 15px;
+  left: 31px;
+  width: 15px;
+  height: 15px;
+  border: 2px solid rgba(255, 228, 203, 0.75);
+  border-radius: 45%;
+  background: linear-gradient(145deg, #d6ad70, #a77a44);
+}
+
+@keyframes bow-sway {
+  0%, 100% { transform: translateX(-50%) rotate(-4deg); }
+  50% { transform: translateX(-50%) rotate(4deg); }
+}
+
+@keyframes bow-loop-left {
+  0%, 100% { transform: rotate(25deg) scale(1); }
+  50% { transform: rotate(31deg) scale(1.05); }
+}
+
+@keyframes bow-loop-right {
+  0%, 100% { transform: scaleX(-1) rotate(25deg) scale(1); }
+  50% { transform: scaleX(-1) rotate(31deg) scale(1.05); }
+}
+
+@keyframes bow-tail-left {
+  0%, 100% { transform: rotate(18deg); }
+  50% { transform: rotate(24deg); }
+}
+
+@keyframes bow-tail-right {
+  0%, 100% { transform: rotate(-18deg); }
+  50% { transform: rotate(-24deg); }
+}
+
 @keyframes float-product {
   50% { transform: translateY(-7px); }
 }
@@ -170,5 +266,8 @@
 }
 
 @include reduced {
-  .parcel { animation: none; }
+  .parcel,
+  .gift-bow,
+  .bow-loop,
+  .bow-tail { animation: none; }
 }

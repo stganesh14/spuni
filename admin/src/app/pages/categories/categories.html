@@ -37,7 +37,9 @@
                     <div>
                       <strong>{{ c.name }}</strong>
                       <span class="muted small">{{ c.tagline }}</span>
-                      @if (c.parent_id) { <span class="badge">Subcategory</span> }
+                      @if (c.parent_id) {
+                        <span class="badge">{{ categoryLevel(c) === 2 ? 'Child category' : 'Subcategory' }}</span>
+                      }
                     </div>
                   </div>
                 </td>
@@ -72,11 +74,11 @@
         <p class="form-alert" role="alert">{{ formError() }}</p>
       }
       <div class="form-grid">
-        <app-field class="span-2" label="Parent category" for="c-parent" [control]="form.controls.parent_id" hint="Leave empty for a top-level category.">
+        <app-field class="span-2" label="Parent category" for="c-parent" [control]="form.controls.parent_id" hint="Leave empty for a top-level category; choose a subcategory to add an optional third level.">
           <select id="c-parent" class="select" formControlName="parent_id">
             <option [ngValue]="null">Top-level category</option>
-            @for (p of items(); track p.id) {
-              @if (!p.parent_id) { <option [ngValue]="p.id">{{ p.name }}</option> }
+            @for (p of parentOptions(); track p.id) {
+              <option [ngValue]="p.id">{{ p.parent_id ? '— ' : '' }}{{ p.name }}</option>
             }
           </select>
         </app-field>

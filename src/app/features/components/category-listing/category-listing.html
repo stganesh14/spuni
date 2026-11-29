@@ -11,7 +11,7 @@
       <header class="head">
         <span class="eyebrow">The collections</span>
         <h2 id="cl-title" class="title" appRevealText="chars">Find your <em>everyday</em> companion</h2>
-        <p class="lead">Six families of pieces, each cut, stitched and burnished by hand. Tap a photo to look closer.</p>
+        <p class="lead">Six families of pieces, each cut, stitched and burnished by hand. Explore a collection.</p>
       </header>
     }
 
@@ -24,11 +24,10 @@
             <div class="card">
               <div class="media">
                 @if (c.image_url) {
-                  <img [src]="c.image_url" [alt]="c.name" loading="lazy" decoding="async"
-                       [appZoomable]="c.image_url" [zoomTitle]="c.name" [zoomLink]="'/category/' + c.slug"
-                       zoomLinkLabel="Shop this category" />
+                  <a class="media-link" [routerLink]="['/category', c.slug]">
+                    <img [src]="c.image_url" [alt]="c.name" loading="lazy" decoding="async" />
+                  </a>
                 }
-                <span class="count">{{ c.product_count }} {{ c.product_count === 1 ? 'piece' : 'pieces' }}</span>
                 <span class="num" aria-hidden="true">{{ (i + 1).toString().padStart(2, '0') }}</span>
               </div>
               <a class="cat-link" [routerLink]="['/category', c.slug]">

@@ -2,7 +2,7 @@ from io import BytesIO
 
 from openpyxl import Workbook, load_workbook
 
-from app.services.bulk_products import HEADERS, build_template, parse_workbook
+from app.services.bulk_products import HEADERS, LEGACY_HEADERS, build_template, parse_workbook
 
 
 def _workbook_bytes(rows: list[dict[str, object]]) -> bytes:
@@ -68,6 +68,31 @@ def test_parse_workbook_accepts_a_product_without_colors() -> None:
     assert product["shared"]["is_featured"] is False
 
 
+def test_parse_workbook_accepts_legacy_headers_without_child_category() -> None:
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Products"
+    sheet.append(LEGACY_HEADERS)
+    row = _product_row()
+    sheet.append([row.get(header) for header in LEGACY_HEADERS])
+    output = BytesIO()
+    workbook.save(output)
+
+    products, errors = parse_workbook(output.getvalue())
+
+    assert errors == []
+    assert products[0]["shared"]["child_category_slug"] is None
+
+
+def test_parse_workbook_reads_child_category_slug() -> None:
+    row = _product_row(subcategory_slug="wallets-classic", child_category_slug="wallets-classic-bifold")
+
+    products, errors = parse_workbook(_workbook_bytes([row]))
+
+    assert errors == []
+    assert products[0]["shared"]["child_category_slug"] == "wallets-classic-bifold"
+
+
 def test_parse_workbook_keeps_valid_products_when_another_product_has_bad_rows() -> None:
     rows = [
         _product_row(color_name="Black", color_hex="#171717"),
@@ -81,5 +106,5 @@ def test_parse_workbook_keeps_valid_products_when_another_product_has_bad_rows()
     assert errors == [{
         "row": 3,
         "sku": "SPN-WL-001",
-        "message": "all rows for SKU SPN-WL-001 must have identical product details in columns A:X",
+        "message": "all rows for SKU SPN-WL-001 must have identical product details in columns A:Y",
     }]

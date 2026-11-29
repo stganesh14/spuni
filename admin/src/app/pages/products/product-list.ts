@@ -68,6 +68,12 @@ export class ProductListPage {
     this.applyFilters();
   }
 
+  protected categoryLabel(category: Category): string {
+    if (!category.parent_id) return category.name;
+    const parent = this.categories().find((item) => item.id === category.parent_id);
+    return `${parent?.parent_id ? '-- ' : '- '}${category.name}`;
+  }
+
   protected setStatus(s: ProductStatusFilter): void {
     this.status.set(s);
     this.applyFilters();

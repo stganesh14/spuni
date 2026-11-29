@@ -97,6 +97,30 @@ export class CategoriesPage {
     return e === 'new' ? 'New category' : e ? `Edit ${e.name}` : '';
   }
 
+  protected parentOptions(): Category[] {
+    const categories = this.items() ?? [];
+    const byId = new Map(categories.map((category) => [category.id, category]));
+    const editing = this.editing();
+    const editingId = editing && editing !== 'new' ? editing.id : null;
+
+    return categories.filter((category) => {
+      const parent = category.parent_id ? byId.get(category.parent_id) : null;
+      if (category.parent_id && parent?.parent_id) return false;
+      let current: Category | undefined = category;
+      while (current) {
+        if (current.id === editingId) return false;
+        current = current.parent_id ? byId.get(current.parent_id) : undefined;
+      }
+      return true;
+    });
+  }
+
+  protected categoryLevel(category: Category): number {
+    if (!category.parent_id) return 0;
+    const parent = this.items()?.find((item) => item.id === category.parent_id);
+    return parent?.parent_id ? 2 : 1;
+  }
+
   protected async save(): Promise<void> {
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
@@ -137,6 +161,8 @@ export class CategoriesPage {
       message:
         c.product_count > 0
           ? `This category still has ${c.product_count} product(s); the store will refuse to delete it until they are moved or deleted. Consider hiding it instead.`
+          : c.subcategory_count > 0
+            ? 'This category still has child categories; delete or move them first.'
           : 'This cannot be undone.',
       confirmText: 'Delete category',
       danger: true,

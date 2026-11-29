@@ -106,11 +106,17 @@ async def subcategory(slug: str, db: DB) -> CategoryOut:
     return await catalog_service.get_subcategory(db, slug)
 
 
+@router.get("/child-categories/{slug}", response_model=CategoryOut)
+async def child_category(slug: str, db: DB) -> CategoryOut:
+    return await catalog_service.get_child_category(db, slug)
+
+
 @router.get("/products", response_model=Page[ProductCard])
 async def products(
     db: DB,
     category: Annotated[str | None, Query(max_length=90, pattern=r"^[a-z0-9-]+$")] = None,
     subcategory: Annotated[str | None, Query(max_length=90, pattern=r"^[a-z0-9-]+$")] = None,
+    child_category: Annotated[str | None, Query(max_length=90, pattern=r"^[a-z0-9-]+$")] = None,
     gender: Annotated[Literal["men", "women", "unisex"] | None, Query()] = None,
     q: Annotated[str | None, Query(min_length=1, max_length=80)] = None,
     min_price: Annotated[int | None, Query(ge=0, le=100_000_000)] = None,
@@ -126,7 +132,8 @@ async def products(
     if min_price is not None and max_price is not None and min_price > max_price:
         raise AppError("Minimum price cannot exceed maximum price.", code="invalid_price_range")
     rows, total = await catalog_service.list_products(
-        db, category=category, subcategory=subcategory, gender=gender, q=q.strip() if q else None, min_price=min_price,
+        db, category=category, subcategory=subcategory, child_category=child_category,
+        gender=gender, q=q.strip() if q else None, min_price=min_price,
         max_price=max_price, in_stock=in_stock, customizable=customizable,
         ids=[int(i) for i in ids.split(",")] if ids else None, sort=sort, page=page,
         page_size=page_size,

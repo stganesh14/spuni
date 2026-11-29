@@ -67,6 +67,10 @@ class Product(IdMixin, TimestampMixin, Base):
         CheckConstraint("stock >= 0", name="stock_non_negative"),
         CheckConstraint("weight_grams IS NULL OR weight_grams > 0", name="weight_positive"),
         CheckConstraint("sort_order >= 0", name="sort_order_positive"),
+        CheckConstraint(
+            "child_category_id IS NULL OR subcategory_id IS NOT NULL",
+            name="child_category_requires_subcategory",
+        ),
         check_in("gender", Gender),
         Index("ix_products_active_category", "is_active", "category_id"),
     )
@@ -75,6 +79,9 @@ class Product(IdMixin, TimestampMixin, Base):
         BigInteger, ForeignKey("categories.id", ondelete="RESTRICT"), nullable=False, index=True
     )
     subcategory_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("categories.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    child_category_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("categories.id", ondelete="SET NULL"), nullable=True, index=True
     )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
@@ -108,9 +115,16 @@ class Product(IdMixin, TimestampMixin, Base):
     subcategory: Mapped[Category | None] = relationship(
         "Category", foreign_keys=[subcategory_id]
     )
+    child_category: Mapped[Category | None] = relationship(
+        "Category", foreign_keys=[child_category_id]
+    )
     colors: Mapped[list["ProductColor"]] = relationship(
         back_populates="product", cascade="all, delete-orphan",
         order_by="(ProductColor.sort_order, ProductColor.id)",
+    )
+    design_colors: Mapped[list["ProductDesignColor"]] = relationship(
+        back_populates="product", cascade="all, delete-orphan",
+        order_by="(ProductDesignColor.sort_order, ProductDesignColor.id)",
     )
     images: Mapped[list["ProductImage"]] = relationship(
         back_populates="product",
@@ -139,6 +153,25 @@ class ProductColor(IdMixin, TimestampMixin, Base):
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
     product: Mapped[Product] = relationship(back_populates="colors")
+
+
+class ProductDesignColor(IdMixin, TimestampMixin, Base):
+    __tablename__ = "product_design_colors"
+    __table_args__ = (
+        CheckConstraint("length(trim(name)) >= 1", name="product_design_color_name_len"),
+        CheckConstraint("hex_code ~ '^#[0-9A-Fa-f]{6}$'", name="product_design_color_hex_format"),
+        CheckConstraint("sort_order >= 0", name="product_design_color_sort_order_non_negative"),
+        UniqueConstraint("product_id", "name", name="uq_product_design_color_name"),
+    )
+
+    product_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    hex_code: Mapped[str] = mapped_column(String(7), nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+
+    product: Mapped[Product] = relationship(back_populates="design_colors")
 
 
 class MediaAsset(IdMixin, TimestampMixin, Base):

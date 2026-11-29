@@ -19,6 +19,13 @@ import { RevealTextDirective } from '../../../shared/directives/reveal-text.dire
           </div>
           <div class="parcel">
             <img [src]="giftImage()" alt="" loading="lazy" decoding="async" />
+            <span class="gift-bow">
+              <span class="bow-loop loop-left"></span>
+              <span class="bow-loop loop-right"></span>
+              <span class="bow-tail tail-left"></span>
+              <span class="bow-tail tail-right"></span>
+              <span class="bow-knot"></span>
+            </span>
           </div>
           <div class="gift-note">
             <i class="bi bi-gift"></i>

@@ -24,7 +24,7 @@
       </p>
 
       <a class="story-button" routerLink="/about">
-        Discover our process
+        Discover US
         <span class="button-arrow">→</span>
       </a>
 
@@ -45,59 +45,6 @@
       <div class="craft-image-text">
         <span>CRAFTED WITH PURPOSE</span>
       </div>
-
-    </div>
-
-  </section>
-
-
-  <!-- =========================
-       PROCESS
-  ========================== -->
-  <section class="process-section" id="process">
-
-    <div class="process-heading">
-
-      <span class="process-label">
-        OUR PROCESS
-      </span>
-
-      <h2>
-        From source
-        <span>to story.</span>
-      </h2>
-
-    </div>
-
-
-    <div class="process-grid">
-
-      @for (item of processItems; track item.number) {
-
-        <article class="process-card">
-
-          <div class="process-image-wrapper">
-
-            <img
-              class="process-image"
-              [src]="media(item.key, item.image)"
-              [alt]="item.title"
-              loading="lazy"
-            />
-
-          </div>
-
-          <h3>
-            {{ item.title }}
-          </h3>
-
-          <p>
-            {{ item.description }}
-          </p>
-
-        </article>
-
-      }
 
     </div>
 

@@ -9,6 +9,7 @@ from app.models.catalog import (
     MediaAsset,
     Product,
     ProductColor,
+    ProductDesignColor,
     ProductImage,
     WishlistItem,
 )
@@ -46,6 +47,7 @@ __all__ = [
     "MediaAsset",
     "Product",
     "ProductColor",
+    "ProductDesignColor",
     "ProductImage",
     "StoreSettings",
     "User",

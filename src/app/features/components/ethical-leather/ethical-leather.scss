@@ -48,8 +48,7 @@
 }
 
 
-.story-label,
-.process-label {
+.story-label {
   display: inline-block;
 
   margin-bottom: 22px;
@@ -220,119 +219,6 @@
 
 .craft-image-text span {
   display: inline-block;
-}
-
-
-/* =========================================
-   PROCESS SECTION
-========================================= */
-
-.process-section {
-  position: relative;
-
-  padding: clamp(80px, 10vw, 150px) clamp(24px, 7vw, 110px);
-
-  background: var(--spuni-parchment-light);
-}
-
-
-.process-heading {
-  max-width: 700px;
-
-  margin-bottom: 70px;
-}
-
-
-.process-heading h2 {
-  margin: 0;
-
-  font-size: clamp(38px, 5vw, 68.5px);
-  line-height: 1;
-  letter-spacing: -0.05em;
-  font-weight: 500;
-
-  color: var(--spuni-brown);
-}
-
-
-.process-heading h2 span {
-  font-family: var(--font-display);
-  font-style: italic;
-  font-weight: 400;
-
-  color: var(--spuni-brown-soft);
-}
-
-
-.process-grid {
-  display: grid;
-
-  grid-template-columns:
-    repeat(4, minmax(0, 1fr));
-
-  gap: clamp(25px, 3vw, 55px);
-}
-
-
-.process-card {
-  position: relative;
-}
-
-
-.process-image-wrapper {
-  width: 100%;
-
-  aspect-ratio: 1;
-
-  overflow: hidden;
-
-  margin-bottom: 25px;
-}
-
-
-.process-image {
-  display: block;
-
-  width: 100%;
-  height: 100%;
-
-  object-fit: cover;
-
-  border-radius: 50%;
-
-  will-change: transform;
-}
-
-
-.process-number {
-  margin-bottom: 12px;
-
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-
-  color: var(--spuni-burgundy);
-}
-
-
-.process-card h3 {
-  margin: 0 0 12px;
-
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-
-  color: var(--spuni-brown);
-}
-
-
-.process-card p {
-  margin: 0;
-
-  font-size: 12.5px;
-  line-height: 1.75;
-
-  color: var(--spuni-muted);
 }
 
 
@@ -641,14 +527,6 @@
   }
 
 
-  .process-grid {
-    grid-template-columns:
-      repeat(2, minmax(0, 1fr));
-
-    row-gap: 60px;
-  }
-
-
   .bottom-material {
     grid-template-columns: 1fr;
   }
@@ -691,8 +569,7 @@
   }
 
 
-  .story-label,
-  .process-label {
+  .story-label {
     margin-bottom: 17px;
 
     font-size: 9px;
@@ -736,38 +613,6 @@
     bottom: 22px;
 
     font-size: 8px;
-  }
-
-
-  .process-section {
-    padding:
-      80px
-      20px;
-  }
-
-
-  .process-heading {
-    margin-bottom: 50px;
-  }
-
-
-  .process-heading h2 {
-    font-size: clamp(36px, 12vw, 52px);
-  }
-
-
-  .process-grid {
-    grid-template-columns: 1fr;
-
-    gap: 55px;
-  }
-
-
-  .process-image-wrapper {
-    max-width: 420px;
-
-    margin-right: auto;
-    margin-left: auto;
   }
 
 
@@ -842,13 +687,6 @@
   }
 
 
-  .process-section {
-    padding:
-      70px
-      18px;
-    }
-
-
   .bottom-material-content {
     padding:
       60px
@@ -872,7 +710,6 @@
 @media (prefers-reduced-motion: reduce) {
 
   .craft-image,
-  .process-image,
   .bottom-material-image img,
   .story-button {
     transition: none !important;
@@ -886,7 +723,6 @@
 ========================================= */
 
 .story-title,
-.process-heading h2,
 .bottom-material-content h2,
 .final-message h2 {
   font-family: var(--font-display);

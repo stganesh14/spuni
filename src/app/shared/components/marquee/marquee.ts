@@ -25,10 +25,6 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
     .mq:hover .track { animation-play-state: paused; }
     .item { font-family: var(--font-display); font-style: italic; font-size: clamp(1.4rem, 3vw, 2.4rem);
       white-space: nowrap; }
-    .item:nth-child(4n+1) { font-style: normal; font-family: var(--font-mono); font-size: clamp(.82rem,1.35vw,1.02rem);
-      font-weight: 600; letter-spacing: .12em; }
-    .item:nth-child(4n+3) { color: var(--burgundy-bright); }
-    .dark .item:nth-child(4n+3) { color: var(--gold-light); }
     .divider { display: flex; align-items: center; gap: 5px; width: 40px; color: var(--burgundy); }
     .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: currentColor; opacity: .7; }
     .divider i { width: 7px; height: 7px; border: 1px solid currentColor; transform: rotate(45deg); }

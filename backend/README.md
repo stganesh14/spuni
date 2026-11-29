@@ -36,9 +36,10 @@ python3 -m venv .venv && source venv/bin/activate #py -3.11 -m venv venv
 pip install -r requirements-dev.txt
 cp .env.example .env            # edit if your DB differs
 
-# 3. Schema + demo data (categories, products, banners, launches, admin user)
+# 3. Schema + demo data (three-level categories, products, banners, launches, admin user)
 #    If the role/database in DATABASE_URL don't exist yet (e.g. a native Postgres install),
 #    set DATABASE_ADMIN_URL in .env and `alembic upgrade head` creates them first.
+#    Category and design-color migrations are additive; existing product data is preserved.
 alembic upgrade head
 python -m scripts.seed --admin-email admin@spuni.in
 

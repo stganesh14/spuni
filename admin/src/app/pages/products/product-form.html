@@ -44,19 +44,30 @@
             </div>
             <app-field label="Category" for="p-category" [required]="true" [control]="ctrl('category_id')">
               <select id="p-category" class="select" formControlName="category_id"
-                      (change)="form.controls.subcategory_id.setValue(null)">
+                      (change)="form.controls.subcategory_id.setValue(null); form.controls.child_category_id.setValue(null)">
                 <option [ngValue]="null" disabled>Choose a category</option>
-                @for (c of categories(); track c.id) {
+                @for (c of rootCategories(); track c.id) {
                   <option [ngValue]="c.id">{{ c.name }}{{ c.is_active ? '' : ' (hidden)' }}</option>
                 }
               </select>
             </app-field>
             <app-field label="Subcategory" for="p-subcategory" [control]="ctrl('subcategory_id')"
-                       hint="Choose the collection shown in the menu.">
-              <select id="p-subcategory" class="select" formControlName="subcategory_id">
+                       hint="Optional collection within the selected category.">
+              <select id="p-subcategory" class="select" formControlName="subcategory_id"
+                      (change)="form.controls.child_category_id.setValue(null)">
                 <option [ngValue]="null">No subcategory</option>
                 @for (sub of subcategoriesFor(form.controls.category_id.value); track sub.id) {
                   <option [ngValue]="sub.id">{{ sub.name }}</option>
+                }
+              </select>
+            </app-field>
+            <app-field label="Child category" for="p-child-category" [control]="ctrl('child_category_id')"
+                       hint="Optional category within the selected subcategory.">
+              <select id="p-child-category" class="select" formControlName="child_category_id"
+                      [disabled]="!form.controls.subcategory_id.value">
+                <option [ngValue]="null">No child category</option>
+                @for (child of childCategoriesFor(form.controls.subcategory_id.value); track child.id) {
+                  <option [ngValue]="child.id">{{ child.name }}</option>
                 }
               </select>
             </app-field>
@@ -68,7 +79,8 @@
               </select>
             </app-field>
             <div class="span-2">
-              <span class="small muted">Product colors</span>
+              <span class="small muted">Selectable color variants</span>
+              <p class="small muted">These are separate color options shoppers can choose.</p>
               @for (color of colors(); track color.id) {
                 <div class="color-option-row">
                   <input class="input" [value]="color.name" maxlength="60" aria-label="Color name"
@@ -85,6 +97,27 @@
                 <button type="button" class="btn btn-ghost btn-sm" (click)="addColor()">Add color</button>
               </div>
               @if (colorError()) { <p class="field-error" role="alert">{{ colorError() }}</p> }
+            </div>
+            <div class="span-2">
+              <span class="small muted">Colors used together in this design</span>
+              <p class="small muted">For one product made with multiple colors. These do not create selectable variants.</p>
+              @for (color of designColors(); track color.id) {
+                <div class="color-option-row">
+                  <input class="input" [value]="color.name" maxlength="60" aria-label="Design color name"
+                         (input)="updateDesignColor(color.id, 'name', $any($event.target).value)" />
+                  <input type="color" [value]="color.hex_code" aria-label="Design color swatch"
+                         (input)="updateDesignColor(color.id, 'hex_code', $any($event.target).value)" />
+                  <button type="button" class="btn btn-ghost btn-sm danger-text" (click)="removeDesignColor(color.id)"
+                          [attr.aria-label]="'Remove design color ' + color.name">Remove</button>
+                </div>
+              }
+              <div class="color-option-row">
+                <input class="input" formControlName="new_design_color_name" maxlength="60"
+                       placeholder="Design color name" aria-label="New design color name" />
+                <input type="color" formControlName="new_design_color_hex" aria-label="New design color swatch" />
+                <button type="button" class="btn btn-ghost btn-sm" (click)="addDesignColor()">Add design color</button>
+              </div>
+              @if (designColorError()) { <p class="field-error" role="alert">{{ designColorError() }}</p> }
             </div>
             <app-field class="span-2" label="Short description" for="p-short" [control]="ctrl('short_description')" hint="Shown on product cards. Up to 280 characters.">
               <input id="p-short" class="input" formControlName="short_description" maxlength="280" />

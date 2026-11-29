@@ -15,9 +15,11 @@ from app.schemas.catalog import (
     ImageOut,
     LaunchOut,
     MenuCategory,
+    MenuChildCategory,
     MenuSubcategory,
     ProductCard,
     ProductColorOut,
+    ProductDesignColorOut,
     ProductDetail,
 )
 
@@ -43,6 +45,18 @@ def product_card(product: Product) -> ProductCard:
         color_count=len(product.colors),
         gender=product.gender,
         category=CategoryRef(id=product.category.id, name=product.category.name, slug=product.category.slug),
+        subcategory=(
+            CategoryRef(id=product.subcategory.id, name=product.subcategory.name, slug=product.subcategory.slug)
+            if product.subcategory else None
+        ),
+        child_category=(
+            CategoryRef(
+                id=product.child_category.id,
+                name=product.child_category.name,
+                slug=product.child_category.slug,
+            )
+            if product.child_category else None
+        ),
     )
 
 
@@ -76,6 +90,12 @@ def product_detail(product: Product, related: list[Product]) -> ProductDetail:
             ProductColorOut(id=color.id, name=color.name, hex_code=color.hex_code, sort_order=color.sort_order)
             for color in getattr(product, "colors", [])
         ],
+        design_colors=[
+            ProductDesignColorOut(
+                id=color.id, name=color.name, hex_code=color.hex_code, sort_order=color.sort_order
+            )
+            for color in getattr(product, "design_colors", [])
+        ],
         meta_title=product.meta_title,
         meta_description=product.meta_description,
         related=[product_card(p) for p in related],
@@ -87,7 +107,14 @@ def _active_products() -> Select:
         select(Product)
         .join(Product.category)
         .where(Product.is_active.is_(True), Category.is_active.is_(True))
-        .options(selectinload(Product.images), selectinload(Product.category), selectinload(Product.colors))
+        .options(
+            selectinload(Product.images),
+            selectinload(Product.category),
+            selectinload(Product.subcategory),
+            selectinload(Product.child_category),
+            selectinload(Product.colors),
+            selectinload(Product.design_colors),
+        )
     )
 
 
@@ -116,6 +143,7 @@ async def list_products(
     *,
     category: str | None = None,
     subcategory: str | None = None,
+    child_category: str | None = None,
     gender: str | None = None,
     q: str | None = None,
     min_price: int | None = None,
@@ -131,8 +159,19 @@ async def list_products(
     if category:
         query = query.where(Category.slug == category)
     if subcategory:
-        subcategory_id = select(Category.id).where(Category.slug == subcategory).scalar_subquery()
+        subcategory_id = select(Category.id).where(
+            Category.slug == subcategory,
+            Category.parent_id.is_not(None),
+            Category.is_active.is_(True),
+        ).scalar_subquery()
         query = query.where(Product.subcategory_id == subcategory_id)
+    if child_category:
+        child_category_id = select(Category.id).where(
+            Category.slug == child_category,
+            Category.parent_id.is_not(None),
+            Category.is_active.is_(True),
+        ).scalar_subquery()
+        query = query.where(Product.child_category_id == child_category_id)
     if gender:
         query = query.where(or_(Product.gender == gender, Product.gender == "unisex"))
     if q:
@@ -197,21 +236,33 @@ async def get_product_by_slug(db: AsyncSession, slug: str) -> tuple[Product, lis
 
 
 async def list_categories(db: AsyncSession) -> list[CategoryOut]:
-    counts = (
-        select(Product.category_id, func.count(Product.id).label("n"))
+    categories = (
+        await db.execute(
+            select(Category)
+            .where(Category.is_active.is_(True))
+            .order_by(Category.sort_order, Category.name)
+        )
+    ).scalars().all()
+    counts = dict((await db.execute(
+        select(Product.category_id, func.count(Product.id))
         .where(Product.is_active.is_(True))
         .group_by(Product.category_id)
-        .subquery()
-    )
-    rows = await db.execute(
-        select(Category, func.coalesce(counts.c.n, 0))
-        .outerjoin(counts, counts.c.category_id == Category.id)
-        .where(Category.is_active.is_(True), Category.parent_id.is_(None))
-        .order_by(Category.sort_order, Category.name)
-    )
-    result = []
-    for category, count in rows.all():
-        out = CategoryOut(
+    )).all())
+    children: dict[int, list[Category]] = {}
+    for category in categories:
+        if category.parent_id is not None:
+            children.setdefault(category.parent_id, []).append(category)
+
+    def category_ref(category: Category) -> CategoryRef:
+        return CategoryRef(
+            id=category.id,
+            name=category.name,
+            slug=category.slug,
+            subcategories=[category_ref(child) for child in children.get(category.id, [])],
+        )
+
+    return [
+        CategoryOut(
             id=category.id,
             name=category.name,
             slug=category.slug,
@@ -220,21 +271,12 @@ async def list_categories(db: AsyncSession) -> list[CategoryOut]:
             image_url=category.image_url,
             banner_url=category.banner_url,
             sort_order=category.sort_order,
-            product_count=int(count),
-            subcategories=[],
+            product_count=int(counts.get(category.id, 0)),
+            subcategories=[category_ref(child) for child in children.get(category.id, [])],
         )
-        subcats = (
-            await db.execute(
-                select(Category)
-                .where(Category.parent_id == category.id, Category.is_active.is_(True))
-                .order_by(Category.sort_order, Category.name)
-            )
-        ).scalars().all()
-        out.subcategories = [
-            CategoryRef(id=sc.id, name=sc.name, slug=sc.slug) for sc in subcats
-        ]
-        result.append(out)
-    return result
+        for category in categories
+        if category.parent_id is None
+    ]
 
 
 async def get_category(db: AsyncSession, slug: str) -> CategoryOut:
@@ -244,7 +286,7 @@ async def get_category(db: AsyncSession, slug: str) -> CategoryOut:
     raise NotFound("We couldn't find that category.")
 
 
-async def get_subcategory(db: AsyncSession, slug: str) -> CategoryOut:
+async def _get_nested_category(db: AsyncSession, slug: str, *, child: bool) -> CategoryOut:
     category = (
         await db.execute(
             select(Category).where(
@@ -255,10 +297,23 @@ async def get_subcategory(db: AsyncSession, slug: str) -> CategoryOut:
         )
     ).scalar_one_or_none()
     if category is None:
-        raise NotFound("We couldn't find that subcategory.")
+        name = "child category" if child else "subcategory"
+        raise NotFound(f"We couldn't find that {name}.")
+    parent = await db.get(Category, category.parent_id)
+    if parent is None or (parent.parent_id is not None) != child:
+        name = "child category" if child else "subcategory"
+        raise NotFound(f"We couldn't find that {name}.")
+    child_categories = (
+        await db.execute(
+            select(Category)
+            .where(Category.parent_id == category.id, Category.is_active.is_(True))
+            .order_by(Category.sort_order, Category.name)
+        )
+    ).scalars().all()
+    product_category_id = Product.child_category_id if child else Product.subcategory_id
     counts = await db.scalar(
         select(func.count(Product.id)).where(
-            Product.subcategory_id == category.id,
+            product_category_id == category.id,
             Product.is_active.is_(True),
         )
     ) or 0
@@ -272,8 +327,17 @@ async def get_subcategory(db: AsyncSession, slug: str) -> CategoryOut:
         banner_url=category.banner_url,
         sort_order=category.sort_order,
         product_count=int(counts),
-        subcategories=[],
+        subcategories=[CategoryRef(id=child.id, name=child.name, slug=child.slug) for child in child_categories],
+        parent=CategoryRef(id=parent.id, name=parent.name, slug=parent.slug) if parent else None,
     )
+
+
+async def get_subcategory(db: AsyncSession, slug: str) -> CategoryOut:
+    return await _get_nested_category(db, slug, child=False)
+
+
+async def get_child_category(db: AsyncSession, slug: str) -> CategoryOut:
+    return await _get_nested_category(db, slug, child=True)
 
 
 async def build_menu(db: AsyncSession) -> list[MenuCategory]:
@@ -299,15 +363,33 @@ async def build_menu(db: AsyncSession) -> list[MenuCategory]:
             .order_by(Category.sort_order, Category.name)
         )
     ).scalars().all()
+    root_ids = {category.id for category in categories}
     by_category: dict[int, list[MenuSubcategory]] = {}
+    by_subcategory: dict[int, list[MenuChildCategory]] = {}
     for subcategory in subcategories:
         if subcategory.parent_id:
-            by_category.setdefault(subcategory.parent_id, []).append(
-                MenuSubcategory(
-                    name=subcategory.name,
-                    slug=subcategory.slug,
-                    image_url=subcategory.image_url,
+            if subcategory.parent_id in root_ids:
+                by_category.setdefault(subcategory.parent_id, []).append(
+                    MenuSubcategory(
+                        name=subcategory.name,
+                        slug=subcategory.slug,
+                        image_url=subcategory.image_url,
+                        child_categories=[],
+                    )
                 )
+            else:
+                by_subcategory.setdefault(subcategory.parent_id, []).append(
+                    MenuChildCategory(name=subcategory.name, slug=subcategory.slug)
+                )
+    subcategory_ids = {
+        subcategory.slug: subcategory.id
+        for subcategory in subcategories
+        if subcategory.parent_id in root_ids
+    }
+    for menu_categories in by_category.values():
+        for menu_category in menu_categories:
+            menu_category.child_categories = by_subcategory.get(
+                subcategory_ids.get(menu_category.slug, -1), []
             )
     return [
         MenuCategory(

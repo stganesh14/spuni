@@ -74,9 +74,23 @@ class ProductColorOut(OutputModel):
     sort_order: int
 
 
+class ProductDesignColorIn(InputModel):
+    name: SafeText(1, 60)
+    hex_code: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]
+    sort_order: int = Field(default=0, ge=0, le=10000)
+
+
+class ProductDesignColorOut(OutputModel):
+    id: int
+    name: str
+    hex_code: str
+    sort_order: int
+
+
 class ProductIn(InputModel):
     category_id: int = Field(gt=0)
     subcategory_id: int | None = Field(default=None, gt=0)
+    child_category_id: int | None = Field(default=None, gt=0)
     name: SafeText(2, 120)
     slug: Slug
     sku: Sku
@@ -101,14 +115,20 @@ class ProductIn(InputModel):
     meta_description: SafeText(0, 300) | None = None
     images: list[ProductImageIn] = Field(default_factory=list, max_length=12)
     colors: list[ProductColorIn] = Field(default_factory=list, max_length=30)
+    design_colors: list[ProductDesignColorIn] = Field(default_factory=list, max_length=30)
 
     @model_validator(mode="after")
     def _compare_price(self) -> "ProductIn":
         if self.compare_at_price_paise is not None and self.compare_at_price_paise <= self.price_paise:
             raise ValueError("compare-at price must be higher than the price")
+        if self.child_category_id is not None and self.subcategory_id is None:
+            raise ValueError("a child category requires a subcategory")
         color_names = [color.name.strip().casefold() for color in self.colors]
         if len(set(color_names)) != len(color_names):
             raise ValueError("product color names must be unique")
+        design_color_names = [color.name.strip().casefold() for color in self.design_colors]
+        if len(set(design_color_names)) != len(design_color_names):
+            raise ValueError("design color names must be unique")
         known_colors = set(color_names)
         if any(image.color_name and image.color_name.strip().casefold() not in known_colors for image in self.images):
             raise ValueError("image color must match a product color")
@@ -136,6 +156,8 @@ class AdminProductOut(OutputModel):
     category_name: str
     subcategory_id: int | None = None
     subcategory_name: str | None = None
+    child_category_id: int | None = None
+    child_category_name: str | None = None
     name: str
     slug: str
     sku: str
@@ -160,6 +182,7 @@ class AdminProductOut(OutputModel):
     meta_description: str | None
     images: list[AdminImageOut]
     colors: list[ProductColorOut] = []
+    design_colors: list[ProductDesignColorOut] = []
     created_at: datetime
     updated_at: datetime
 

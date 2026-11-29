@@ -53,6 +53,14 @@ SUBCATEGORIES = [
     ("Cabin Luggage", "travel-bags-cabin", "travel-bags"),
 ]
 
+CHILD_CATEGORIES = [
+    ("Bifold Wallets", "wallets-classic-bifold", "wallets-classic"),
+]
+
+CHILD_CATEGORY_ASSIGNMENTS = {
+    "classic-wallet": "wallets-classic-bifold",
+}
+
 CARE = (
     "Wipe clean with a soft, dry cloth. Keep away from prolonged direct sunlight and moisture. "
     "Store in the SPUNI dust bag, stuffed lightly to hold its shape."
@@ -109,9 +117,9 @@ COLOR_HEX = {
 DESCRIPTIONS = {
     "laptop-bags": "Built for the commute and the boardroom alike, with a padded laptop sleeve, organised "
                    "pockets and hand-finished edges that soften with every day you carry it.",
-    "wallets": "Cut from a single hide of premium slaughter-free leather, hand-stitched with waxed thread and edge "
+    "wallets": "Cut from a single hide of premium sustainable leather, hand-stitched with waxed thread and edge "
                "painted in layers so it stays slim, strong and beautiful for years.",
-    "belts": "A full-grain finish slaughter-free leather strap with a solid brass buckle, burnished by hand. "
+    "belts": "A full-grain sustainable leather strap with a solid brass buckle, burnished by hand. "
              "It wears in, never out.",
     "shoulder-bags": "A structured shoulder bag with a soft interior lining, magnetic closure and enough "
                      "room for every everyday ritual. Designed to age beautifully.",
@@ -223,6 +231,24 @@ async def seed(assets_dir: Path, admin_email: str | None) -> None:
             subcategories[slug] = row
         await db.flush()
 
+        child_categories: dict[str, Category] = {}
+        for order, (name, slug, parent_slug) in enumerate(CHILD_CATEGORIES):
+            row = (await db.execute(select(Category).where(Category.slug == slug))).scalar_one_or_none()
+            if row is None:
+                row = Category(
+                    name=name,
+                    slug=slug,
+                    parent_id=subcategories[parent_slug].id,
+                    sort_order=order,
+                    description=f"{name} from the {subcategories[parent_slug].name} collection.",
+                    is_active=True,
+                    show_in_menu=True,
+                )
+                db.add(row)
+                print(f"+ child category {name}")
+            child_categories[slug] = row
+        await db.flush()
+
         detail = await assets.url("leather-detail.jpeg", "products", db)
         craft = await assets.url("craftsmanship.jpeg", "products", db)
         for order, (name, slug, sku, cat, subcat, price, compare, stock, gender, image, badge, flags, color, dims) \
@@ -235,10 +261,12 @@ async def seed(assets_dir: Path, admin_email: str | None) -> None:
             if existing:
                 existing.category_id = categories[cat].id
                 existing.subcategory_id = subcategories[subcat].id
-                existing.short_description = f"{color} slaughter-free leather, handcrafted in Chennai."
+                child_slug = CHILD_CATEGORY_ASSIGNMENTS.get(slug)
+                existing.child_category_id = child_categories[child_slug].id if child_slug else None
+                existing.short_description = f"{color} sustainable leather, handcrafted in Chennai."
                 existing.description = DESCRIPTIONS[cat]
-                existing.material = "Premium slaughter-free leather"
-                existing.meta_description = f"Shop the SPUNI {name}: {color.lower()} slaughter-free leather, handcrafted in India."
+                existing.material = "Premium sustainable leather"
+                existing.meta_description = f"Shop the SPUNI {name}: {color.lower()} sustainable leather, handcrafted in India."
                 if not existing.colors:
                     color_option = ProductColor(
                         name=color, hex_code=COLOR_HEX.get(color, "#000000"), sort_order=0
@@ -250,15 +278,19 @@ async def seed(assets_dir: Path, admin_email: str | None) -> None:
                 continue
             product = Product(
                 category_id=categories[cat].id, subcategory_id=subcategories[subcat].id,
+                child_category_id=(
+                    child_categories[CHILD_CATEGORY_ASSIGNMENTS[slug]].id
+                    if slug in CHILD_CATEGORY_ASSIGNMENTS else None
+                ),
                 name=name, slug=slug, sku=sku,
-                short_description=f"{color} slaughter-free leather, handcrafted in Chennai.",
+                short_description=f"{color} sustainable leather, handcrafted in Chennai.",
                 description=DESCRIPTIONS[cat], price_paise=price * 100,
                 compare_at_price_paise=compare * 100 if compare else None, stock=stock, gender=gender,
-                material="Premium slaughter-free leather", color=color, dimensions=dims, care_instructions=CARE,
+                material="Premium sustainable leather", color=color, dimensions=dims, care_instructions=CARE,
                 badge=badge, is_bestseller="bestseller" in flags, is_featured="featured" in flags,
                 is_customizable="customizable" in flags, sort_order=order,
                 meta_title=f"{name} | SPUNI Leathers",
-                meta_description=f"Shop the SPUNI {name}: {color.lower()} slaughter-free leather, handcrafted in India.",
+                meta_description=f"Shop the SPUNI {name}: {color.lower()} sustainable leather, handcrafted in India.",
                 images=[],
                 colors=[ProductColor(name=color, hex_code=COLOR_HEX.get(color, "#000000"), sort_order=0)],
             )

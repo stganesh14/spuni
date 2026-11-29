@@ -235,6 +235,36 @@
   }
 }
 
+.design-colors {
+  display: grid;
+  gap: 9px;
+  margin: 18px 0 6px;
+}
+
+.design-color-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--brown);
+  font-size: 0.9rem;
+}
+
+.design-swatches {
+  display: flex;
+  align-items: center;
+  padding-left: 5px;
+}
+
+.design-swatch {
+  width: 25px;
+  height: 25px;
+  margin-left: -5px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+
 .stock {
   display: flex;
   align-items: center;

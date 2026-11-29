@@ -40,6 +40,7 @@ export interface CategoryRef {
   id: number;
   name: string;
   slug: string;
+  subcategories?: CategoryRef[];
 }
 
 export interface Category extends CategoryRef {
@@ -50,6 +51,7 @@ export interface Category extends CategoryRef {
   sort_order: number;
   product_count: number;
   subcategories: CategoryRef[];
+  parent?: CategoryRef | null;
 }
 
 export type Gender = 'men' | 'women' | 'unisex';
@@ -69,6 +71,8 @@ export interface ProductCard {
   color_count: number;
   gender: Gender;
   category: CategoryRef;
+  subcategory?: CategoryRef | null;
+  child_category?: CategoryRef | null;
 }
 
 export interface ProductImage {
@@ -81,6 +85,13 @@ export interface ProductImage {
 }
 
 export interface ProductColor {
+  id: number;
+  name: string;
+  hex_code: string;
+  sort_order: number;
+}
+
+export interface ProductDesignColor {
   id: number;
   name: string;
   hex_code: string;
@@ -102,6 +113,7 @@ export interface ProductDetail extends ProductCard {
   meta_description: string | null;
   related: ProductCard[];
   colors: ProductColor[];
+  design_colors: ProductDesignColor[];
 }
 
 export interface MenuProduct {
@@ -122,6 +134,7 @@ export interface MenuSubcategory {
   name: string;
   slug: string;
   image_url: string | null;
+  child_categories?: { name: string; slug: string }[];
 }
 
 export interface Menu {
@@ -467,6 +480,7 @@ export interface MessageResponse {
 export interface ProductQuery {
   category?: string | null;
   subcategory?: string | null;
+  child_category?: string | null;
   gender?: Gender | null;
   q?: string | null;
   min_price?: number | null;

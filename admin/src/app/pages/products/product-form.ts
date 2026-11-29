@@ -5,7 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { AdminApi } from '../../core/api.service';
 import { applyServerErrors, FieldError, toApiError } from '../../core/errors';
 import { nullIfBlank, paiseToRupees, rupeesToPaise, slugify } from '../../core/format';
-import { Category, Gender, Product, ProductColor, ProductIn } from '../../core/models';
+import { Category, Gender, Product, ProductColor, ProductDesignColor, ProductIn } from '../../core/models';
 import { ConfirmService, ToastService } from '../../core/ui.service';
 import { intRange, PATTERNS, rupees } from '../../core/validators';
 import { GalleryImage, ImageManager } from '../../shared/image-upload';
@@ -26,8 +26,11 @@ function buildForm() {
     {
       category_id: new FormControl<number | null>(null, { validators: [Validators.required] }),
       subcategory_id: new FormControl<number | null>(null),
+      child_category_id: new FormControl<number | null>(null),
       new_color_name: text(60),
       new_color_hex: new FormControl('#000000', { nonNullable: true }),
+      new_design_color_name: text(60),
+      new_design_color_hex: new FormControl('#000000', { nonNullable: true }),
       name: text(120, 2, true),
       slug: new FormControl('', {
         nonNullable: true,
@@ -95,17 +98,28 @@ export class ProductFormPage {
   protected readonly categories = signal<Category[]>([]);
   protected readonly product = signal<Product | null>(null);
   protected readonly colors = signal<ProductColor[]>([]);
+  protected readonly designColors = signal<ProductDesignColor[]>([]);
   protected readonly loading = signal(true);
   protected readonly loadError = signal<string | null>(null);
   protected readonly saving = signal(false);
   protected readonly formError = signal<string | null>(null);
   protected readonly colorError = signal<string | null>(null);
+  protected readonly designColorError = signal<string | null>(null);
   protected readonly unmatched = signal<FieldError[]>([]);
   private slugTouched = false;
   private nextDraftColorId = -1;
+  private nextDraftDesignColorId = -1;
+
+  protected rootCategories(): Category[] {
+    return this.categories().filter((category) => category.parent_id === null);
+  }
 
   protected subcategoriesFor(categoryId: number | null): Category[] {
     return this.categories().find((category) => category.id === categoryId)?.subcategories ?? [];
+  }
+
+  protected childCategoriesFor(subcategoryId: number | null): Category[] {
+    return this.categories().find((category) => category.id === subcategoryId)?.subcategories ?? [];
   }
 
   constructor() {
@@ -147,8 +161,11 @@ export class ProductFormPage {
     this.form.reset({
       category_id: p.category_id,
       subcategory_id: p.subcategory_id,
+      child_category_id: p.child_category_id,
       new_color_name: '',
       new_color_hex: '#000000',
+      new_design_color_name: '',
+      new_design_color_hex: '#000000',
       name: p.name,
       slug: p.slug,
       sku: p.sku,
@@ -173,6 +190,7 @@ export class ProductFormPage {
       meta_description: p.meta_description ?? '',
     });
     this.colors.set(p.colors ?? []);
+    this.designColors.set(p.design_colors ?? []);
     this.images.set(p.images.map((i) => ({
       url: i.url,
       alt: i.alt,
@@ -233,12 +251,50 @@ export class ProductFormPage {
       : image));
   }
 
+  protected addDesignColor(): void {
+    const name = this.form.controls.new_design_color_name.value.trim();
+    const hex = this.form.controls.new_design_color_hex.value;
+    if (!name) {
+      this.designColorError.set('Enter a design color name.');
+      return;
+    }
+    if (this.designColors().length >= 30) {
+      this.designColorError.set('A product can have up to 30 design colors.');
+      return;
+    }
+    if (this.designColors().some((color) => color.name.trim().toLowerCase() === name.toLowerCase())) {
+      this.designColorError.set('Design color names must be unique.');
+      return;
+    }
+    this.designColors.update((colors) => [
+      ...colors,
+      { id: this.nextDraftDesignColorId--, name, hex_code: hex, sort_order: colors.length },
+    ]);
+    this.form.controls.new_design_color_name.setValue('');
+    this.designColorError.set(null);
+  }
+
+  protected updateDesignColor(id: number, field: 'name' | 'hex_code', value: string): void {
+    this.designColors.update((colors) => colors.map((color) => color.id === id ? { ...color, [field]: value } : color));
+  }
+
+  protected removeDesignColor(id: number): void {
+    this.designColors.update((colors) => colors.filter((color) => color.id !== id)
+      .map((color, sort_order) => ({ ...color, sort_order })));
+  }
+
   private payload(): ProductIn {
     const v = this.form.getRawValue();
     const colors = this.colors().map(({ name, hex_code, sort_order }) => ({ name: name.trim(), hex_code, sort_order }));
+    const design_colors = this.designColors().map(({ name, hex_code, sort_order }) => ({
+      name: name.trim(),
+      hex_code,
+      sort_order,
+    }));
     return {
       category_id: Number(v.category_id),
       subcategory_id: v.subcategory_id,
+      child_category_id: v.child_category_id,
       name: v.name.trim(),
       slug: v.slug.trim(),
       sku: v.sku.trim().toUpperCase(),
@@ -272,6 +328,7 @@ export class ProductFormPage {
         };
       }),
       colors,
+      design_colors,
     };
   }
 
@@ -292,6 +349,15 @@ export class ProductFormPage {
       }
     } else {
       this.colorError.set(null);
+    }
+    if (this.form.controls.new_design_color_name.value.trim()) {
+      this.addDesignColor();
+      if (this.designColorError()) {
+        this.formError.set('Please fix the design color entry before saving.');
+        return;
+      }
+    } else {
+      this.designColorError.set(null);
     }
     this.saving.set(true);
     try {

@@ -18,6 +18,7 @@ from app.core.errors import AppError
 HEADERS = (
     "category_slug",
     "subcategory_slug",
+    "child_category_slug",
     "name",
     "slug",
     "sku",
@@ -45,6 +46,7 @@ HEADERS = (
     "common_images",
     "color_images",
 )
+LEGACY_HEADERS = tuple(header for header in HEADERS if header != "child_category_slug")
 
 MAX_ROWS = 3000
 MAX_PRODUCTS = 300
@@ -60,7 +62,7 @@ def build_template() -> bytes:
     steps = [
         ("1. Prepare products", "Use one row for each color option. A product with 3 colors must have 3 rows. "
          "A product with no colors uses one row."),
-        ("2. Repeat product details", "On every row for one product, copy columns A:X exactly, including the same "
+        ("2. Repeat product details", "On every row for one product, copy columns A:Y exactly, including the same "
          "SKU and slug. Do not create a new SKU for each color."),
         ("3. Add colors", "On each color row, enter that color's name and hex code in color_name and color_hex "
          "(for example Black / #171717, then Tan / #B87945). Change only the color and color_images fields "
@@ -73,8 +75,9 @@ def build_template() -> bytes:
          "accepted on other rows and will be deduplicated."),
         ("6. Upload images", "On the admin upload page, select this completed .xlsx file and all referenced "
          "JPEG, PNG or WebP images together. Images must be 8 MB or smaller each."),
-        ("7. Categories", "Use existing category and subcategory slugs (not their display names). "
-         "Find them under Catalogue > Categories. Leave subcategory_slug blank when not needed."),
+        ("7. Categories", "Use existing category, subcategory and child category slugs (not their display names). "
+         "Find them under Catalogue > Categories. Leave optional subcategory_slug or child_category_slug blank "
+         "when not needed. A child category requires a subcategory."),
         ("8. Values", "Prices are in rupees and may have up to 2 decimal places. stock, weight_grams and "
          "sort_order must be whole numbers. gender must be men, women or unisex."),
         ("9. Flags and optional values", "Boolean fields accept TRUE/FALSE or Yes/No. Blank is_active defaults "
@@ -140,7 +143,7 @@ def build_template() -> bytes:
             cell.border = cell_border
     products.row_dimensions[1].height = 34
     widths = [
-        20, 20, 28, 24, 18, 32, 45, 18, 24, 12, 14, 20, 16, 22,
+        20, 20, 22, 28, 24, 18, 32, 45, 18, 24, 12, 14, 20, 16, 22,
         16, 35, 18, 14, 15, 17, 18, 14, 24, 35, 18, 16, 34, 34,
     ]
     for index, width in enumerate(widths, start=1):
@@ -148,9 +151,9 @@ def build_template() -> bytes:
     gender_validation = DataValidation(type="list", formula1='"men,women,unisex"', allow_blank=True)
     boolean_validation = DataValidation(type="list", formula1='"TRUE,FALSE,Yes,No"', allow_blank=True)
     products.add_data_validation(gender_validation)
-    gender_validation.add("K2:K3001")
+    gender_validation.add("L2:L3001")
     products.add_data_validation(boolean_validation)
-    for column in ("R", "S", "T", "U"):
+    for column in ("S", "T", "U", "V"):
         boolean_validation.add(f"{column}2:{column}3001")
 
     buffer = BytesIO()
@@ -244,19 +247,22 @@ def parse_workbook(data: bytes) -> tuple[list[dict[str, Any]], list[dict[str, An
         workbook.close()
         raise AppError(f"The Products sheet can contain at most {MAX_ROWS} data rows.", code="bulk_limit_exceeded")
     header_row = next(sheet.iter_rows(min_row=1, max_row=1, values_only=True), ())
-    headers = tuple(_text(value) for value in header_row[:len(HEADERS)])
-    if headers != HEADERS:
+    headers = tuple(_text(value) for value in header_row)
+    while headers and not headers[-1]:
+        headers = headers[:-1]
+    if headers not in (HEADERS, LEGACY_HEADERS):
         raise AppError(
             "The Products sheet headers do not match the SPUNI template. Download a fresh template and try again.",
             code="invalid_workbook",
         )
+    product_details_end_column = "Y" if headers == HEADERS else "X"
 
     grouped: OrderedDict[str, dict[str, Any]] = OrderedDict()
     errors: list[dict[str, Any]] = []
     invalid_skus: set[str] = set()
     nonempty_rows = 0
     for row_number, values in enumerate(sheet.iter_rows(min_row=2, values_only=True), start=2):
-        row = dict(zip(HEADERS, values, strict=False))
+        row = dict(zip(headers, values, strict=False))
         if not any(value is not None and _text(value) for value in values):
             continue
         nonempty_rows += 1
@@ -268,6 +274,7 @@ def parse_workbook(data: bytes) -> tuple[list[dict[str, Any]], list[dict[str, An
             shared: dict[str, Any] = {
                 "category_slug": _required_text(row, "category_slug").lower(),
                 "subcategory_slug": (_optional_text(row.get("subcategory_slug")) or "").lower() or None,
+                "child_category_slug": (_optional_text(row.get("child_category_slug")) or "").lower() or None,
                 "name": _required_text(row, "name"),
                 "slug": _required_text(row, "slug").lower(),
                 "sku": sku,
@@ -305,7 +312,10 @@ def parse_workbook(data: bytes) -> tuple[list[dict[str, Any]], list[dict[str, An
                 existing = {"shared": shared, "common_images": [], "colors": [], "row": row_number}
                 grouped[sku] = existing
             elif existing["shared"] != shared:
-                raise ValueError(f"all rows for SKU {sku} must have identical product details in columns A:X")
+                raise ValueError(
+                    f"all rows for SKU {sku} must have identical product details in columns "
+                    f"A:{product_details_end_column}"
+                )
             prior_common = {name.casefold() for name in existing["common_images"]}
             for name in common_images:
                 if name.casefold() not in prior_common:

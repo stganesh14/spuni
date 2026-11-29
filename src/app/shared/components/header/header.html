@@ -6,7 +6,7 @@
           <span class="announce-copy">{{ text }}</span><i class="announce-divider" aria-hidden="true"><span></span></i>
         }
         @for (text of headerText2(); track $index) {
-          <span class="announce-copy announce-copy-alt">{{ text }}</span><i class="announce-divider" aria-hidden="true"><span></span></i>
+          <span class="announce-copy">{{ text }}</span><i class="announce-divider" aria-hidden="true"><span></span></i>
         }
       </span>
     }
@@ -102,7 +102,21 @@
               </a>
               <ul>
                 @for (sub of c.subcategories.slice(0, 8); track sub.slug) {
-                  <li><a [routerLink]="['/subcategory', sub.slug]">{{ sub.name }}</a></li>
+                  <li class="mega-subitem">
+                    <a [routerLink]="['/subcategory', sub.slug]">{{ sub.name }}</a>
+                    @if (sub.child_categories?.length) {
+                      <details class="mega-children">
+                        <summary [attr.aria-label]="'Show child categories of ' + sub.name">
+                          <i class="bi bi-chevron-down"></i>
+                        </summary>
+                        <ul>
+                          @for (child of sub.child_categories ?? []; track child.slug) {
+                            <li><a [routerLink]="['/child-category', child.slug]">{{ child.name }}</a></li>
+                          }
+                        </ul>
+                      </details>
+                    }
+                  </li>
                 }
               </ul>
               <a class="mega-all" [routerLink]="['/category', c.slug]">View all <i class="bi bi-arrow-right"></i></a>
@@ -129,7 +143,21 @@
               </a>
               <ul>
                 @for (sub of c.subcategories.slice(0, 6); track sub.slug) {
-                  <li><a [routerLink]="['/subcategory', sub.slug]">{{ sub.name }}</a></li>
+                  <li class="mega-subitem">
+                    <a [routerLink]="['/subcategory', sub.slug]">{{ sub.name }}</a>
+                    @if (sub.child_categories?.length) {
+                      <details class="mega-children">
+                        <summary [attr.aria-label]="'Show child categories of ' + sub.name">
+                          <i class="bi bi-chevron-down"></i>
+                        </summary>
+                        <ul>
+                          @for (child of sub.child_categories ?? []; track child.slug) {
+                            <li><a [routerLink]="['/child-category', child.slug]">{{ child.name }}</a></li>
+                          }
+                        </ul>
+                      </details>
+                    }
+                  </li>
                 }
               </ul>
             </div>
@@ -205,7 +233,21 @@
         <div class="m-sub">
           <div>
             @for (sub of c.subcategories.slice(0, 8); track sub.slug) {
-              <a [routerLink]="['/subcategory', sub.slug]">{{ sub.name }}</a>
+              <div class="m-subitem">
+                <a [routerLink]="['/subcategory', sub.slug]">{{ sub.name }}</a>
+                @if (sub.child_categories?.length) {
+                  <details class="m-children">
+                    <summary [attr.aria-label]="'Show child categories of ' + sub.name">
+                      <i class="bi bi-plus-lg"></i>
+                    </summary>
+                    <div>
+                      @for (child of sub.child_categories ?? []; track child.slug) {
+                        <a [routerLink]="['/child-category', child.slug]">{{ child.name }}</a>
+                      }
+                    </div>
+                  </details>
+                }
+              </div>
             }
             <a class="m-all" [routerLink]="['/category', c.slug]">View all {{ c.name }} →</a>
           </div>

@@ -18,7 +18,6 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Category } from '../../../core/api/models';
 import { MotionService } from '../../../core/motion/motion.service';
 import { RevealTextDirective } from '../../../shared/directives/reveal-text.directive';
-import { ZoomableDirective } from '../../../shared/directives/zoomable.directive';
 
 /**
  * Layout presets cycle so any number of categories gets an organic, floating collage.
@@ -42,7 +41,7 @@ const SHAPES = [
  */
 @Component({
   selector: 'app-category-listing',
-  imports: [RouterLink, RevealTextDirective, ZoomableDirective],
+  imports: [RouterLink, RevealTextDirective],
   templateUrl: './category-listing.html',
   styleUrl: './category-listing.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

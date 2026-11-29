@@ -18,6 +18,12 @@
       <nav class="crumbs" aria-label="Breadcrumb">
         <a routerLink="/">Home</a><span>/</span>
         <a [routerLink]="['/category', p.category.slug]">{{ p.category.name }}</a><span>/</span>
+        @if (p.subcategory) {
+          <a [routerLink]="['/subcategory', p.subcategory.slug]">{{ p.subcategory.name }}</a><span>/</span>
+        }
+        @if (p.child_category) {
+          <a [routerLink]="['/child-category', p.child_category.slug]">{{ p.child_category.name }}</a><span>/</span>
+        }
         <span aria-current="page">{{ p.name }}</span>
       </nav>
     </div>
@@ -87,6 +93,19 @@
                   <span></span>
                 </button>
               }
+            </div>
+          </div>
+        }
+        @if (p.design_colors.length) {
+          <div class="design-colors" role="group" aria-labelledby="design-colors-label">
+            <span id="design-colors-label" class="eyebrow">Colors in this design</span>
+            <div class="design-color-summary">
+              <div class="design-swatches" aria-hidden="true">
+                @for (color of p.design_colors; track color.id) {
+                  <span class="design-swatch" [style.--swatch]="color.hex_code"></span>
+                }
+              </div>
+              <span>{{ designColorNames() }}</span>
             </div>
           </div>
         }

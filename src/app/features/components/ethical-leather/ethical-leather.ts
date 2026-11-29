@@ -42,42 +42,6 @@ export class EthicalLeather implements AfterViewInit, OnDestroy {
   private refreshTimer?: number;
 
 
-  processItems = [
-    {
-      number: '01',
-      key: 'ethical_source',
-      title: 'SOURCED',
-      description:
-        'We carefully consider the origin and quality of every material used in our products.',
-      image: '/assets/source.jpeg'
-    },
-    {
-      number: '02',
-      key: 'ethical_refined',
-      title: 'REFINED',
-      description:
-        'Materials are refined with attention to quality, texture and long-term performance.',
-      image: '/assets/refined.jpeg'
-    },
-    {
-      number: '03',
-      key: 'ethical_crafted',
-      title: 'CRAFTED',
-      description:
-        'Skilled craftsmanship brings every material together with thoughtful design.',
-      image: '/assets/crafted.jpeg'
-    },
-    {
-      number: '04',
-      key: 'ethical_carried',
-      title: 'CARRIED',
-      description:
-        'The finished piece is designed to become something you can carry and keep for years.',
-      image: '/assets/carried.jpeg'
-    }
-  ];
-
-
   ngAfterViewInit(): void {
 
     if (!isPlatformBrowser(this.platformId)) {
@@ -116,7 +80,6 @@ export class EthicalLeather implements AfterViewInit, OnDestroy {
 
         this.animateStory(q, one);
         this.animateCraftImage(q, one, desktop);
-        this.animateProcess(q, one);
         this.animateBottomMaterial(q, one, desktop);
         this.animateFinalMessage(q, one);
 
@@ -201,54 +164,6 @@ export class EthicalLeather implements AfterViewInit, OnDestroy {
       })
       .from(q('.craft-image'), { scale: 1.16, duration: 1.5, ease: 'power2.out' }, '-=0.85')
       .from(q('.craft-image-text'), { autoAlpha: 0, y: 12, duration: 0.8, ease: 'power2.out' }, '-=0.7');
-  }
-
-
-  /* =========================================
-     PROCESS
-
-     Cards reveal in batches as they enter, so on a phone (one
-     card per screen) each card animates when you reach it, and on
-     desktop the row staggers together.
-  ========================================= */
-
-  private animateProcess(q: Select, one: (s: string) => Element): void {
-
-    this.reveal(one('.process-heading'), 'top 85%')
-      .from(q('.process-heading'), { autoAlpha: 0, y: 35, duration: 0.8 });
-
-    const cards = q('.process-card');
-    const images = (batch: Element[]) =>
-      batch
-        .map((card) => card.querySelector('.process-image'))
-        .filter((img): img is Element => !!img);
-
-    gsap.set(cards, { autoAlpha: 0, y: 45 });
-    gsap.set(images(cards), { scale: 1.14 });
-
-    ScrollTrigger.batch(cards, {
-      start: 'clamp(top 88%)',
-      onEnter: (batch) => {
-        gsap.to(batch, {
-          autoAlpha: 1,
-          y: 0,
-          duration: 0.8,
-          stagger: 0.12,
-          ease: 'power3.out'
-        });
-        gsap.to(images(batch), {
-          scale: 1,
-          duration: 1.2,
-          stagger: 0.12,
-          ease: 'power2.out'
-        });
-      },
-      // scrolled past: land on the final state immediately
-      onLeave: (batch) => {
-        gsap.set(batch, { autoAlpha: 1, y: 0, overwrite: true });
-        gsap.set(images(batch), { scale: 1, overwrite: true });
-      }
-    });
   }
 
 

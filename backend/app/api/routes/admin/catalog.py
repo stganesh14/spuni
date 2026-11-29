@@ -20,6 +20,7 @@ from app.models import (
     OrderItem,
     Product,
     ProductColor,
+    ProductDesignColor,
     ProductImage,
 )
 from app.schemas.admin import (
@@ -64,7 +65,11 @@ async def _category_out(db: DB, category: Category) -> AdminCategoryOut:
         select(func.count(Category.id)).where(Category.parent_id == category.id)
     ) or 0
     product_count = await db.scalar(select(func.count(Product.id)).where(
-        or_(Product.category_id == category.id, Product.subcategory_id == category.id)
+        or_(
+            Product.category_id == category.id,
+            Product.subcategory_id == category.id,
+            Product.child_category_id == category.id,
+        )
     )) or 0
     return AdminCategoryOut(
         id=category.id, name=category.name, slug=category.slug,
@@ -79,51 +84,100 @@ async def _category_out(db: DB, category: Category) -> AdminCategoryOut:
 
 @router.get("/categories", response_model=list[AdminCategoryOut])
 async def list_categories(db: DB) -> list[AdminCategoryOut]:
-    rows_with_counts = (
-        await db.execute(
-            select(Category.id).outerjoin(
-                Product,
-                or_(Product.category_id == Category.id, Product.subcategory_id == Category.id),
-            ).group_by(Category.id)
-        )
-    ).all()
-    counts = {
-        category_id: int(await db.scalar(select(func.count(Product.id)).where(
-            or_(Product.category_id == category_id, Product.subcategory_id == category_id)
-        )) or 0)
-        for (category_id,) in rows_with_counts
-    }
     rows = (await db.execute(select(Category).order_by(Category.sort_order, Category.name))).scalars().all()
-    result = []
-    for c in rows:
-        subcategory_count = await db.scalar(
-            select(func.count(Category.id)).where(Category.parent_id == c.id)
-        ) or 0
-        subcats = (
-            await db.execute(
-                select(Category).where(Category.parent_id == c.id).order_by(Category.sort_order, Category.name)
-            )
-        ).scalars().all()
-        out = AdminCategoryOut(
-            id=c.id, name=c.name, slug=c.slug, tagline=c.tagline,
-            description=c.description, image_url=c.image_url, banner_url=c.banner_url,
-            sort_order=c.sort_order, is_active=c.is_active, show_in_menu=c.show_in_menu,
-            product_count=counts.get(c.id, 0), parent_id=c.parent_id,
-            subcategory_count=subcategory_count,
-            subcategories=[
-                AdminCategoryOut(
-                    id=sc.id, name=sc.name, slug=sc.slug, tagline=sc.tagline,
-                    description=sc.description, image_url=sc.image_url, banner_url=sc.banner_url,
-                    sort_order=sc.sort_order, is_active=sc.is_active, show_in_menu=sc.show_in_menu,
-                    product_count=0, parent_id=sc.parent_id, subcategory_count=0,
-                    subcategories=[], created_at=sc.created_at, updated_at=sc.updated_at,
-                )
-                for sc in subcats
-            ],
-            created_at=c.created_at, updated_at=c.updated_at,
+    counts = dict((await db.execute(
+        select(
+            Category.id,
+            func.count(Product.id),
         )
-        result.append(out)
-    return result
+        .outerjoin(
+            Product,
+            or_(
+                Product.category_id == Category.id,
+                Product.subcategory_id == Category.id,
+                Product.child_category_id == Category.id,
+            ),
+        )
+        .group_by(Category.id)
+    )).all())
+    children: dict[int, list[Category]] = {}
+    for category in rows:
+        if category.parent_id is not None:
+            children.setdefault(category.parent_id, []).append(category)
+
+    def build(category: Category) -> AdminCategoryOut:
+        subcategories = children.get(category.id, [])
+        return AdminCategoryOut(
+            id=category.id, name=category.name, slug=category.slug, tagline=category.tagline,
+            description=category.description, image_url=category.image_url, banner_url=category.banner_url,
+            sort_order=category.sort_order, is_active=category.is_active, show_in_menu=category.show_in_menu,
+            product_count=int(counts.get(category.id, 0)), parent_id=category.parent_id,
+            subcategory_count=len(subcategories),
+            subcategories=[build(subcategory) for subcategory in subcategories],
+            created_at=category.created_at, updated_at=category.updated_at,
+        )
+
+    return [build(category) for category in rows]
+
+
+async def _validate_category_hierarchy(
+    db: DB,
+    parent_id: int | None,
+    category_id: int | None = None,
+) -> None:
+    categories = (await db.execute(select(Category))).scalars().all()
+    by_id = {category.id: category for category in categories}
+    children: dict[int, list[int]] = {}
+    for category in categories:
+        if category.parent_id is not None:
+            children.setdefault(category.parent_id, []).append(category.id)
+
+    def depth(category_id: int) -> int:
+        seen: set[int] = set()
+        current_id: int | None = category_id
+        result = -1
+        while current_id is not None:
+            if current_id in seen or current_id not in by_id:
+                raise AppError("Choose a valid category parent.", code="invalid_parent_category")
+            seen.add(current_id)
+            result += 1
+            current_id = by_id[current_id].parent_id
+        return result
+
+    parent_depth = -1
+    if parent_id is not None:
+        if parent_id not in by_id:
+            raise AppError("Choose a valid category parent.", code="invalid_parent_category")
+        parent_depth = depth(parent_id)
+        if parent_depth >= 2:
+            raise AppError("Categories can only be nested three levels deep.", code="invalid_parent_category")
+
+    if category_id is None:
+        return
+
+    descendants: set[int] = set()
+    pending = list(children.get(category_id, []))
+    while pending:
+        descendant_id = pending.pop()
+        if descendant_id in descendants:
+            raise AppError("The category hierarchy contains a cycle.", code="invalid_parent_category")
+        descendants.add(descendant_id)
+        pending.extend(children.get(descendant_id, []))
+    if parent_id == category_id or parent_id in descendants:
+        raise AppError("A category cannot be its own ancestor.", code="invalid_parent_category")
+
+    subtree_height = 0
+    pending_with_depth = [(child_id, 1) for child_id in children.get(category_id, [])]
+    while pending_with_depth:
+        child_id, child_depth = pending_with_depth.pop()
+        subtree_height = max(subtree_height, child_depth)
+        pending_with_depth.extend(
+            (descendant_id, child_depth + 1) for descendant_id in children.get(child_id, [])
+        )
+    new_depth = parent_depth + 1
+    if new_depth + subtree_height > 2:
+        raise AppError("This change would make the category hierarchy deeper than three levels.",
+                       code="invalid_parent_category")
 
 
 async def _check_category_unique(db: DB, body: CategoryIn, exclude_id: int | None = None) -> None:
@@ -141,9 +195,8 @@ async def _check_category_unique(db: DB, body: CategoryIn, exclude_id: int | Non
 async def create_category(body: CategoryIn, db: DB) -> AdminCategoryOut:
     await _check_category_unique(db, body)
     if body.parent_id:
+        await _validate_category_hierarchy(db, body.parent_id)
         parent = await db.get(Category, body.parent_id)
-        if parent is None or parent.parent_id is not None:
-            raise AppError("Choose a valid top-level category.", code="invalid_parent_category")
         if body.image_url is None:
             body.image_url = parent.image_url
     category = Category(**body.model_dump())
@@ -158,12 +211,35 @@ async def update_category(category_id: int, body: CategoryIn, db: DB) -> AdminCa
     category = await db.get(Category, category_id)
     if category is None:
         raise NotFound("Category not found.")
-    if body.parent_id:
-        if body.parent_id == category_id:
-            raise AppError("A category cannot be its own parent.", code="invalid_parent_category")
-        parent = await db.get(Category, body.parent_id)
-        if parent is None or parent.parent_id is not None:
-            raise AppError("Choose a valid top-level category.", code="invalid_parent_category")
+    await _validate_category_hierarchy(db, body.parent_id, category_id)
+    if category.parent_id != body.parent_id:
+        rows = (await db.execute(select(Category.id, Category.parent_id))).all()
+        descendants: dict[int, list[int]] = {}
+        for nested_id, parent_id in rows:
+            if parent_id is not None:
+                descendants.setdefault(parent_id, []).append(nested_id)
+        subtree_ids = {category_id}
+        pending = [category_id]
+        while pending:
+            parent_id = pending.pop()
+            for nested_id in descendants.get(parent_id, []):
+                if nested_id not in subtree_ids:
+                    subtree_ids.add(nested_id)
+                    pending.append(nested_id)
+        used_products = await db.scalar(
+            select(func.count(Product.id)).where(
+                or_(
+                    Product.category_id.in_(subtree_ids),
+                    Product.subcategory_id.in_(subtree_ids),
+                    Product.child_category_id.in_(subtree_ids),
+                )
+            )
+        )
+        if used_products:
+            raise Conflict(
+                "Move this category's products to a compatible category before changing its parent.",
+                code="category_in_use",
+            )
     await _check_category_unique(db, body, exclude_id=category_id)
     for field, value in body.model_dump().items():
         setattr(category, field, value)
@@ -179,7 +255,11 @@ async def delete_category(category_id: int, db: DB) -> Response:
         raise NotFound("Category not found.")
     used_products = await db.scalar(
         select(func.count(Product.id)).where(
-            or_(Product.category_id == category_id, Product.subcategory_id == category_id)
+            or_(
+                Product.category_id == category_id,
+                Product.subcategory_id == category_id,
+                Product.child_category_id == category_id,
+            )
         )
     )
     subcategories = await db.scalar(select(func.count(Category.id)).where(Category.parent_id == category_id))
@@ -196,9 +276,14 @@ async def delete_category(category_id: int, db: DB) -> Response:
 
 def _product_out(product: Product) -> AdminProductOut:
     data = {c: getattr(product, c) for c in AdminProductOut.model_fields if hasattr(product, c)
-            and c not in ("images", "colors", "category_name", "subcategory_name")}
+            and c not in (
+                "images", "colors", "design_colors", "category_name", "subcategory_name", "child_category_name"
+            )}
     return AdminProductOut(**data, category_name=product.category.name,
                           subcategory_name=product.subcategory.name if product.subcategory else None,
+                          child_category_name=(
+                              product.child_category.name if product.child_category else None
+                          ),
                            images=[{"id": i.id, "url": i.url, "alt": i.alt,
                                     "sort_order": i.sort_order, "color_id": i.color_id,
                                     "is_primary": i.is_primary}
@@ -206,6 +291,10 @@ def _product_out(product: Product) -> AdminProductOut:
                            colors=[
                                {"id": c.id, "name": c.name, "hex_code": c.hex_code, "sort_order": c.sort_order}
                                for c in getattr(product, "colors", [])
+                           ],
+                           design_colors=[
+                               {"id": c.id, "name": c.name, "hex_code": c.hex_code, "sort_order": c.sort_order}
+                               for c in getattr(product, "design_colors", [])
                            ])
 
 
@@ -213,7 +302,8 @@ async def _load_product(db: DB, product_id: int) -> Product:
     product = (
         await db.execute(select(Product).where(Product.id == product_id)
                          .options(selectinload(Product.images), selectinload(Product.category),
-                                 selectinload(Product.subcategory), selectinload(Product.colors)))
+                                 selectinload(Product.subcategory), selectinload(Product.child_category),
+                                 selectinload(Product.colors), selectinload(Product.design_colors)))
     ).scalar_one_or_none()
     if product is None:
         raise NotFound("Product not found.")
@@ -233,13 +323,19 @@ async def list_products(
         selectinload(Product.images),
         selectinload(Product.category),
         selectinload(Product.subcategory),
+        selectinload(Product.child_category),
         selectinload(Product.colors),
+        selectinload(Product.design_colors),
     )
     if q:
         pattern = f"%{q.strip()}%"
         query = query.where(or_(Product.name.ilike(pattern), Product.sku.ilike(pattern), Product.slug.ilike(pattern)))
     if category_id:
-        query = query.where(Product.category_id == category_id)
+        query = query.where(or_(
+            Product.category_id == category_id,
+            Product.subcategory_id == category_id,
+            Product.child_category_id == category_id,
+        ))
     if status == "active":
         query = query.where(Product.is_active.is_(True))
     elif status == "inactive":
@@ -302,6 +398,13 @@ async def bulk_upload_products(
         for parent in [categories_by_id.get(category.parent_id)]
         if parent is not None
     }
+    child_categories_by_parent_slug = {
+        (parent.parent_id, parent.slug, category.slug): category
+        for category in categories
+        if category.parent_id is not None
+        for parent in [categories_by_id.get(category.parent_id)]
+        if parent is not None and parent.parent_id is not None
+    }
 
     products: list[tuple[ProductIn, dict[str, object], int]] = []
     seen_skus: set[str] = set()
@@ -312,6 +415,7 @@ async def bulk_upload_products(
         try:
             category_slug = shared["category_slug"]
             subcategory_slug = shared["subcategory_slug"]
+            child_category_slug = shared["child_category_slug"]
             category = roots_by_slug.get(category_slug)
             if category is None:
                 raise ValueError(f"unknown top-level category slug: {category_slug}")
@@ -320,10 +424,20 @@ async def bulk_upload_products(
                 subcategory = subcategories_by_parent_slug.get((category_slug, subcategory_slug))
                 if subcategory is None:
                     raise ValueError(f"unknown subcategory slug {subcategory_slug} under {category_slug}")
+            child_category = None
+            if child_category_slug:
+                if subcategory is None:
+                    raise ValueError("child_category_slug requires subcategory_slug")
+                child_category = child_categories_by_parent_slug.get(
+                    (category.id, subcategory_slug, child_category_slug)
+                )
+                if child_category is None:
+                    raise ValueError(f"unknown child category slug {child_category_slug} under {subcategory_slug}")
             product_data = {key: value for key, value in shared.items()
-                            if key not in {"category_slug", "subcategory_slug"}}
+                            if key not in {"category_slug", "subcategory_slug", "child_category_slug"}}
             product_data["category_id"] = category.id
             product_data["subcategory_id"] = subcategory.id if subcategory else None
+            product_data["child_category_id"] = child_category.id if child_category else None
             product_data["colors"] = [
                 {"name": color["name"], "hex_code": color["hex_code"], "sort_order": index}
                 for index, color in enumerate(item["colors"])
@@ -425,11 +539,13 @@ async def bulk_upload_products(
                         is_first_image = False
                 product_body = ProductIn.model_validate({**body.model_dump(), "images": image_inputs})
                 product = Product(
-                    **product_body.model_dump(exclude={"images", "colors"}),
+                    **product_body.model_dump(exclude={"images", "colors", "design_colors"}),
                     images=[],
                     colors=[],
+                    design_colors=[],
                 )
                 _sync_colors(product, product_body)
+                _sync_design_colors(product, product_body)
                 db.add(product)
                 await db.flush()
                 _apply_images(product, product_body)
@@ -475,6 +591,17 @@ async def _validate_product(db: DB, body: ProductIn, exclude_id: int | None = No
         subcategory = await db.get(Category, body.subcategory_id)
         if subcategory is None or subcategory.parent_id != body.category_id:
             raise AppError("Choose a subcategory from the selected category.", code="invalid_subcategory")
+    if body.child_category_id:
+        child_category = await db.get(Category, body.child_category_id)
+        if (
+            body.subcategory_id is None
+            or child_category is None
+            or child_category.parent_id != body.subcategory_id
+        ):
+            raise AppError(
+                "Choose a child category from the selected subcategory.",
+                code="invalid_child_category",
+            )
     query = select(Product.id).where(or_(Product.slug == body.slug, Product.sku == body.sku))
     if exclude_id:
         query = query.where(Product.id != exclude_id)
@@ -533,11 +660,36 @@ def _sync_colors(product: Product, body: ProductIn) -> None:
         ))
 
 
+def _sync_design_colors(product: Product, body: ProductIn) -> None:
+    submitted_names = {color.name.strip().casefold(): color for color in body.design_colors}
+    for existing in list(product.design_colors):
+        key = existing.name.strip().casefold()
+        incoming = submitted_names.pop(key, None)
+        if incoming is None:
+            product.design_colors.remove(existing)
+        else:
+            existing.name = incoming.name.strip()
+            existing.hex_code = incoming.hex_code
+            existing.sort_order = incoming.sort_order
+    for incoming in submitted_names.values():
+        product.design_colors.append(ProductDesignColor(
+            name=incoming.name.strip(),
+            hex_code=incoming.hex_code,
+            sort_order=incoming.sort_order,
+        ))
+
+
 @router.post("/products", response_model=AdminProductOut, status_code=201)
 async def create_product(body: ProductIn, db: DB) -> AdminProductOut:
     await _validate_product(db, body)
-    product = Product(**body.model_dump(exclude={"images", "colors"}), images=[], colors=[])
+    product = Product(
+        **body.model_dump(exclude={"images", "colors", "design_colors"}),
+        images=[],
+        colors=[],
+        design_colors=[],
+    )
     _sync_colors(product, body)
+    _sync_design_colors(product, body)
     db.add(product)
     await db.flush()
     _apply_images(product, body)
@@ -549,9 +701,10 @@ async def create_product(body: ProductIn, db: DB) -> AdminProductOut:
 async def update_product(product_id: int, body: ProductIn, db: DB) -> AdminProductOut:
     product = await _load_product(db, product_id)
     await _validate_product(db, body, exclude_id=product_id)
-    for field, value in body.model_dump(exclude={"images", "colors"}).items():
+    for field, value in body.model_dump(exclude={"images", "colors", "design_colors"}).items():
         setattr(product, field, value)
     _sync_colors(product, body)
+    _sync_design_colors(product, body)
     await db.flush()
     removed = _apply_images(product, body)
     await db.commit()

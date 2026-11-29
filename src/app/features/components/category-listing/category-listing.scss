@@ -122,6 +122,13 @@
   overflow: hidden;
   background: var(--parchment-light);
 
+  .media-link {
+    position: absolute;
+    inset: 0;
+    display: block;
+    @include focus-ring;
+  }
+
   img {
     position: absolute;
     inset: 0;
@@ -134,21 +141,6 @@
 
 .tall .media {
   @include up($bp-md) { min-height: 360px; }
-}
-
-.count {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(247, 239, 227, 0.9);
-  backdrop-filter: blur(6px);
-  font-family: var(--font-mono);
-  font-size: 0.6rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  pointer-events: none;
 }
 
 .num {

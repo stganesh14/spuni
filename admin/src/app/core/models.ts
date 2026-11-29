@@ -71,6 +71,13 @@ export interface ProductColor {
   sort_order: number;
 }
 
+export interface ProductDesignColor {
+  id: number;
+  name: string;
+  hex_code: string;
+  sort_order: number;
+}
+
 export type Gender = 'men' | 'women' | 'unisex';
 
 export interface Product {
@@ -79,6 +86,8 @@ export interface Product {
   category_name: string;
   subcategory_id: number | null;
   subcategory_name: string | null;
+  child_category_id: number | null;
+  child_category_name: string | null;
   name: string;
   slug: string;
   sku: string;
@@ -103,6 +112,7 @@ export interface Product {
   meta_description: string | null;
   images: ProductImage[];
   colors: ProductColor[];
+  design_colors: ProductDesignColor[];
   created_at: string;
   updated_at: string;
 }
@@ -118,6 +128,7 @@ export interface BulkProductUploadResult {
 export interface ProductIn {
   category_id: number;
   subcategory_id: number | null;
+  child_category_id: number | null;
   name: string;
   slug: string;
   sku: string;
@@ -142,6 +153,7 @@ export interface ProductIn {
   meta_description: string | null;
   images: { url: string; alt: string | null; color_id?: number | null; color_name?: string | null; is_primary?: boolean }[];
   colors: { name: string; hex_code: string; sort_order: number }[];
+  design_colors: { name: string; hex_code: string; sort_order: number }[];
 }
 
 export type ProductStatusFilter = 'all' | 'active' | 'inactive' | 'low_stock' | 'out_of_stock';

@@ -113,6 +113,10 @@ export class Api {
     return this.http.get<Category>(this.url(`/subcategories/${encodeURIComponent(slug)}`));
   }
 
+  childCategory(slug: string): Observable<Category> {
+    return this.http.get<Category>(this.url(`/child-categories/${encodeURIComponent(slug)}`));
+  }
+
   products(query: ProductQuery): Observable<Page<ProductCard>> {
     let params = new HttpParams();
     for (const [key, value] of Object.entries(query)) {
