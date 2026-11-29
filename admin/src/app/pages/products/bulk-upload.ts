@@ -41,6 +41,12 @@ export class BulkProductUploadPage {
   protected selectImages(event: Event): void {
     const input = event.target as HTMLInputElement;
     const files = Array.from(input.files ?? []);
+    if (files.some((file) => !file.webkitRelativePath)) {
+      this.error.set('Select the top-level image folder so the SKU and color folder names are included.');
+      this.images.set([]);
+      input.value = '';
+      return;
+    }
     this.error.set(null);
     this.details.set([]);
     this.result.set(null);

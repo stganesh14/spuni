@@ -77,10 +77,17 @@ async def save_image(upload: UploadFile, folder: str, db: AsyncSession) -> Store
     return await store_image_bytes(data, folder, upload.filename or "image", db)
 
 
-async def store_image_bytes(data: bytes, folder: str, original_name: str, db: AsyncSession) -> StoredFile:
+async def store_image_bytes(
+    data: bytes,
+    folder: str,
+    original_name: str,
+    db: AsyncSession,
+    *,
+    enforce_size_limit: bool = True,
+) -> StoredFile:
     if folder not in {"products", "categories", "launches", "banners", "blogs", "customizations", "homepage"}:
         raise ValueError("Unknown media folder")
-    if len(data) > settings.max_upload_mb * 1024 * 1024:
+    if enforce_size_limit and len(data) > settings.max_upload_mb * 1024 * 1024:
         raise AppError(f"File is too large. Maximum size is {settings.max_upload_mb} MB.", code="file_too_large")
     encoded, safe_name = _encode_image(data, original_name)
     return await _store_image_asset(encoded, safe_name, db)

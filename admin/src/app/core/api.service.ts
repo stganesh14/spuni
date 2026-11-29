@@ -93,7 +93,12 @@ export class AdminApi {
   bulkUploadProducts = (workbook: File, images: File[]) => {
     const form = new FormData();
     form.append('workbook', workbook, workbook.name);
-    for (const image of images) form.append('images', image, image.name);
+    const imagePaths: string[] = [];
+    for (const image of images) {
+      form.append('images', image, image.name);
+      imagePaths.push(image.webkitRelativePath || image.name);
+    }
+    form.append('image_paths', JSON.stringify(imagePaths));
     return this.http.post<BulkProductUploadResult>(`${this.root}/products/bulk-upload`, form);
   };
   product = (id: number) => this.get<Product>(`/products/${id}`);

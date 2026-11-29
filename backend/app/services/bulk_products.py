@@ -1,5 +1,6 @@
 """Excel template and parsing for admin bulk product creation."""
 
+import re
 from collections import OrderedDict
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
@@ -16,6 +17,35 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from app.core.errors import AppError
 
 HEADERS = (
+    "category_slug",
+    "subcategory_slug",
+    "child_category_slug",
+    "name",
+    "slug",
+    "sku",
+    "short_description",
+    "description",
+    "price_rupees",
+    "compare_at_price_rupees",
+    "stock",
+    "gender",
+    "material",
+    "dimensions",
+    "weight_grams",
+    "care_instructions",
+    "badge",
+    "is_active",
+    "is_featured",
+    "is_bestseller",
+    "is_customizable",
+    "sort_order",
+    "meta_title",
+    "meta_description",
+    "design_colors",
+    "color_name",
+    "color_hex",
+)
+PREVIOUS_HEADERS = (
     "category_slug",
     "subcategory_slug",
     "child_category_slug",
@@ -46,7 +76,7 @@ HEADERS = (
     "common_images",
     "color_images",
 )
-LEGACY_HEADERS = tuple(header for header in HEADERS if header != "child_category_slug")
+LEGACY_HEADERS = tuple(header for header in PREVIOUS_HEADERS if header != "child_category_slug")
 
 MAX_ROWS = 3000
 MAX_PRODUCTS = 300
@@ -57,48 +87,100 @@ def build_template() -> bytes:
     instructions = workbook.active
     instructions.title = "Instructions"
     instructions.append(["SPUNI — Bulk product upload"])
-    instructions.append(["Follow these steps before uploading your workbook and product images."])
+    instructions.append(["Use the workbook for product details and the SKU folder for product photos."])
     instructions.append([])
     steps = [
-        ("1. Prepare products", "Use one row for each color option. A product with 3 colors must have 3 rows. "
-         "A product with no colors uses one row."),
-        ("2. Repeat product details", "On every row for one product, copy columns A:Y exactly, including the same "
-         "SKU and slug. Do not create a new SKU for each color."),
-        ("3. Add colors", "On each color row, enter that color's name and hex code in color_name and color_hex "
-         "(for example Black / #171717, then Tan / #B87945). Change only the color and color_images fields "
-         "between rows. Leave color fields blank for a product without colors."),
-        ("4. Add images", "Choose product images as separate files. Put shared image filenames in common_images "
-         "and color-specific filenames in color_images. Separate multiple filenames with semicolons (;) "
-         "and use the exact filenames."),
-        ("5. Shared vs color images", "Shared images are attached to the whole product. Color images are attached "
-         "only to that row's color. Put shared filenames on the first row for the product; they are also "
-         "accepted on other rows and will be deduplicated."),
-        ("6. Upload images", "On the admin upload page, select this completed .xlsx file and all referenced "
-         "JPEG, PNG or WebP images together. Images must be 8 MB or smaller each."),
-        ("7. Categories", "Use existing category, subcategory and child category slugs (not their display names). "
-         "Find them under Catalogue > Categories. Leave optional subcategory_slug or child_category_slug blank "
-         "when not needed. A child category requires a subcategory."),
-        ("8. Values", "Prices are in rupees and may have up to 2 decimal places. stock, weight_grams and "
-         "sort_order must be whole numbers. gender must be men, women or unisex."),
-        ("9. Flags and optional values", "Boolean fields accept TRUE/FALSE or Yes/No. Blank is_active defaults "
-         "to TRUE; other blank flags default to FALSE. Optional text and compare_at_price_rupees can be left blank."),
-        ("10. Limits", "Each product may have up to 30 colors and 12 images total (shared plus color-specific). "
-         "The workbook supports up to 300 products and 3,000 data rows; selected images must total 32 MB or less."),
-        ("11. Create products", "Bulk upload creates new products only; it does not update existing products. "
-         "SKUs and slugs must be unique. Each product is validated independently: valid products are created, "
-         "and products with invalid rows or images are skipped and reported. All color rows for one SKU are "
-         "treated as a single product."),
-        ("Example: one product with two colors", "Enter TWO rows with the same category_slug, name, slug, SKU, "
-         "price and all other product details. Row 1: color_name=Black, color_hex=#171717, "
-         "common_images=front.jpg, color_images=black-front.jpg;black-back.jpg. Row 2: keep the same SKU and "
-         "product details; set color_name=Tan, color_hex=#B87945, common_images blank, "
-         "color_images=tan-front.jpg. The upload creates ONE product with TWO colors."),
-        ("Example: product without colors", "Use one row, leave color_name/color_hex/color_images blank, "
-         "and add any product-wide image filenames under common_images."),
-        ("Required columns", "category_slug, name, slug, sku and price_rupees are required. "
-         "color_name and color_hex must either both be filled or both be blank."),
-        ("Visible columns", "Grid lines and cell borders are enabled in both sheets. If your spreadsheet app hides "
-         "them, turn on View > Gridlines."),
+        (
+            "1. Match folders to products",
+            "Inside one selected image folder, create one folder per product and name "
+            "each folder with the product SKU exactly as it appears in the workbook. SKU matching ignores letter case.",
+        ),
+        (
+            "2. Categories",
+            "Use existing category_slug, subcategory_slug and child_category_slug values, not display "
+            "names. A child category is optional and requires a subcategory. Leave unused subcategory or child "
+            "fields blank.",
+        ),
+        (
+            "3. Colors within one design",
+            "Use design_colors for colors that appear together on the same bag. Enter "
+            "name and hex pairs separated by semicolons, for example Black:#171717;Tan:#B87945. These colors are "
+            "displayed together and are not shopper-selectable variants.",
+        ),
+        (
+            "4. Selectable color variants",
+            "color_name and color_hex are separate versions a shopper can choose, such "
+            "as a Black version or a Tan version. Use one row per selectable variant; leave both fields blank for a "
+            "product without variants. Do not use these fields for colors combined on one bag.",
+        ),
+        (
+            "5. Repeat product details",
+            "For all rows with the same SKU, keep every product field (columns A:Y, "
+            "including design_colors) identical. Only color_name and color_hex may differ between variant rows. "
+            "The SKU and slug are entered once per product, not once per photo.",
+        ),
+        (
+            "6. Add product photos",
+            "In the selected image folder, create this structure: SKU/Common/front.jpg for "
+            "product-wide photos, and SKU/Black/detail.jpg or SKU/Tan/detail.jpg for photos grouped by a design color. "
+            "Common and design-color photos all appear in the same product gallery; they are not filtered by color.",
+        ),
+        (
+            "7. Add variant-specific photos (optional)",
+            "For photos that should change when a shopper selects a "
+            "variant, use SKU/Variants/Black/front.jpg. The folder name under Variants must match a color_name in "
+            "the workbook. Otherwise, put photos in Common or a design-color folder.",
+        ),
+        (
+            "8. Upload the folder",
+            "Select the completed .xlsx workbook and the single top-level image folder on this "
+            "page. The uploader keeps the folder structure and matches each product directory by SKU. Use JPEG, PNG "
+            "or WebP images; each image is validated and optimized during upload.",
+        ),
+        (
+            "9. Values",
+            "Prices are in rupees and may have up to 2 decimal places. stock, weight_grams and sort_order "
+            "must be whole numbers. gender must be men, women or unisex. Boolean fields accept TRUE/FALSE or Yes/No.",
+        ),
+        (
+            "10. Optional values",
+            "Blank is_active defaults to TRUE; other blank flags default to FALSE. Optional text, "
+            "compare_at_price_rupees, subcategory_slug, child_category_slug and design_colors can be blank.",
+        ),
+        (
+            "11. Workbook limits",
+            "The workbook supports up to 300 products and 3,000 rows. There is no application "
+            "limit on the selected image folder's total size or image count. Your browser, server or hosting provider "
+            "may still impose upload limits.",
+        ),
+        (
+            "12. Create products",
+            "Bulk upload creates new products only; it does not update existing products. SKUs "
+            "and slugs must be unique. Each product is validated independently, and failures are listed with reasons. "
+            "All selectable-variant rows for one SKU are treated as a single product.",
+        ),
+        (
+            "Example: one multicolour bag",
+            "Use one row with SKU=SPN-BG-001 and design_colors=Black:#171717;Tan:#B87945. "
+            "Place photos in SPN-BG-001/Common/ and SPN-BG-001/Black/ or /Tan/. The swatches describe one combined "
+            "design; the photos all belong to the same product gallery.",
+        ),
+        (
+            "Example: selectable variants",
+            "Use two rows with the same SKU and product fields. Row 1 has "
+            "color_name=Black and color_hex=#171717; row 2 has color_name=Tan and color_hex=#B87945. Put variant-only "
+            "photos under SKU/Variants/Black/ and SKU/Variants/Tan/. This creates one product with two choices.",
+        ),
+        (
+            "Required columns",
+            "category_slug, name, slug, sku and price_rupees are required. color_name and color_hex "
+            "must either both be filled or both be blank.",
+        ),
+        (
+            "Visible columns",
+            "Grid lines and cell borders are enabled in both sheets. If your spreadsheet app hides "
+            "them, turn on View > Gridlines.",
+        ),
     ]
     for label, description in steps:
         instructions.append([label, description])
@@ -120,7 +202,7 @@ def build_template() -> bytes:
                 bottom=Side(style="thin", color="D9D2CA"),
             )
     for row in range(4, instructions.max_row + 1):
-        instructions.row_dimensions[row].height = 54
+        instructions.row_dimensions[row].height = 68
 
     products = workbook.create_sheet("Products")
     products.append(HEADERS)
@@ -143,8 +225,33 @@ def build_template() -> bytes:
             cell.border = cell_border
     products.row_dimensions[1].height = 34
     widths = [
-        20, 20, 22, 28, 24, 18, 32, 45, 18, 24, 12, 14, 20, 16, 22,
-        16, 35, 18, 14, 15, 17, 18, 14, 24, 35, 18, 16, 34, 34,
+        20,
+        20,
+        22,
+        28,
+        24,
+        18,
+        32,
+        45,
+        18,
+        24,
+        12,
+        14,
+        20,
+        22,
+        16,
+        35,
+        18,
+        14,
+        15,
+        17,
+        18,
+        14,
+        24,
+        35,
+        42,
+        18,
+        16,
     ]
     for index, width in enumerate(widths, start=1):
         products.column_dimensions[get_column_letter(index)].width = width
@@ -153,7 +260,7 @@ def build_template() -> bytes:
     products.add_data_validation(gender_validation)
     gender_validation.add("L2:L3001")
     products.add_data_validation(boolean_validation)
-    for column in ("S", "T", "U", "V"):
+    for column in ("R", "S", "T", "U"):
         boolean_validation.add(f"{column}2:{column}3001")
 
     buffer = BytesIO()
@@ -232,6 +339,51 @@ def _filenames(value: Any, key: str) -> list[str]:
     return unique
 
 
+def _design_colors(value: Any) -> list[dict[str, Any]]:
+    source = _text(value)
+    if not source:
+        return []
+    colors: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for index, entry in enumerate(source.split(";")):
+        name, separator, hex_code = entry.partition(":")
+        name = name.strip()
+        hex_code = hex_code.strip()
+        if not separator or not name or not re.fullmatch(r"#[0-9A-Fa-f]{6}", hex_code):
+            raise ValueError("design_colors must use Name:#RRGGBB entries separated by semicolons")
+        key = name.casefold()
+        if key in seen:
+            raise ValueError(f"design color {name} is listed more than once")
+        seen.add(key)
+        colors.append({"name": name, "hex_code": hex_code.upper(), "sort_order": index})
+    if len(colors) > 30:
+        raise ValueError("design_colors can contain at most 30 colors")
+    return colors
+
+
+def image_path_parts(filename: str | None, product_skus: set[str]) -> tuple[str, ...] | None:
+    normalized = (filename or "").replace("\\", "/")
+    if not normalized or normalized.startswith("/") or re.match(r"^[A-Za-z]:", normalized):
+        return None
+    parts = normalized.split("/")
+    if any(part in {"", ".", ".."} for part in parts):
+        return None
+
+    known_skus = {sku.casefold() for sku in product_skus}
+    if len(parts) > 1 and parts[1].casefold() in known_skus:
+        parts = parts[1:]
+
+    if len(parts) == 1:
+        return tuple(parts)
+    if len(parts) == 2:
+        return tuple(parts)
+    if len(parts) == 3:
+        return tuple(parts)
+    if len(parts) == 4 and parts[1].casefold() == "variants":
+        return tuple(parts)
+    return None
+
+
 def parse_workbook(data: bytes) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     try:
         workbook = load_workbook(BytesIO(data), read_only=True, data_only=True)
@@ -250,13 +402,11 @@ def parse_workbook(data: bytes) -> tuple[list[dict[str, Any]], list[dict[str, An
     headers = tuple(_text(value) for value in header_row)
     while headers and not headers[-1]:
         headers = headers[:-1]
-    if headers not in (HEADERS, LEGACY_HEADERS):
+    if headers not in (HEADERS, PREVIOUS_HEADERS, LEGACY_HEADERS):
         raise AppError(
             "The Products sheet headers do not match the SPUNI template. Download a fresh template and try again.",
             code="invalid_workbook",
         )
-    product_details_end_column = "Y" if headers == HEADERS else "X"
-
     grouped: OrderedDict[str, dict[str, Any]] = OrderedDict()
     errors: list[dict[str, Any]] = []
     invalid_skus: set[str] = set()
@@ -285,10 +435,10 @@ def parse_workbook(data: bytes) -> tuple[list[dict[str, Any]], list[dict[str, An
                 "stock": _integer(row.get("stock"), "stock", 0, 1_000_000),
                 "gender": (_optional_text(row.get("gender")) or "unisex").lower(),
                 "material": _optional_text(row.get("material")),
-                "color": _optional_text(row.get("color")),
                 "dimensions": _optional_text(row.get("dimensions")),
                 "weight_grams": _integer(row.get("weight_grams"), "weight_grams", 0, 100_000, 1)
-                if _optional_text(row.get("weight_grams")) else None,
+                if _optional_text(row.get("weight_grams"))
+                else None,
                 "care_instructions": _optional_text(row.get("care_instructions")),
                 "badge": _optional_text(row.get("badge")),
                 "is_active": _boolean(row.get("is_active"), "is_active", True),
@@ -298,6 +448,7 @@ def parse_workbook(data: bytes) -> tuple[list[dict[str, Any]], list[dict[str, An
                 "sort_order": _integer(row.get("sort_order"), "sort_order", 0, 10_000),
                 "meta_title": _optional_text(row.get("meta_title")),
                 "meta_description": _optional_text(row.get("meta_description")),
+                "design_colors": _design_colors(row.get("design_colors")),
             }
             color_name = _optional_text(row.get("color_name"))
             color_hex = _optional_text(row.get("color_hex"))
@@ -312,10 +463,7 @@ def parse_workbook(data: bytes) -> tuple[list[dict[str, Any]], list[dict[str, An
                 existing = {"shared": shared, "common_images": [], "colors": [], "row": row_number}
                 grouped[sku] = existing
             elif existing["shared"] != shared:
-                raise ValueError(
-                    f"all rows for SKU {sku} must have identical product details in columns "
-                    f"A:{product_details_end_column}"
-                )
+                raise ValueError(f"all rows for SKU {sku} must have identical product details, including design_colors")
             prior_common = {name.casefold() for name in existing["common_images"]}
             for name in common_images:
                 if name.casefold() not in prior_common:
@@ -338,27 +486,23 @@ def parse_workbook(data: bytes) -> tuple[list[dict[str, Any]], list[dict[str, An
         raise AppError("The Products sheet has no product rows.", code="empty_workbook")
     for sku, product in list(grouped.items()):
         if len(product["colors"]) > 30:
-            errors.append({
-                "row": product["row"],
-                "sku": sku,
-                "message": f"SKU {sku} has more than 30 colors.",
-            })
+            errors.append(
+                {
+                    "row": product["row"],
+                    "sku": sku,
+                    "message": f"SKU {sku} has more than 30 colors.",
+                }
+            )
             del grouped[sku]
             continue
-        image_count = len(product["common_images"]) + sum(len(color["images"]) for color in product["colors"])
-        if image_count > 12:
-            errors.append({
-                "row": product["row"],
-                "sku": sku,
-                "message": "A product can have at most 12 images total.",
-            })
-            del grouped[sku]
     if len(grouped) > MAX_PRODUCTS:
         for sku, product in list(grouped.items())[MAX_PRODUCTS:]:
-            errors.append({
-                "row": product["row"],
-                "sku": sku,
-                "message": f"The workbook can create at most {MAX_PRODUCTS} products per upload.",
-            })
+            errors.append(
+                {
+                    "row": product["row"],
+                    "sku": sku,
+                    "message": f"The workbook can create at most {MAX_PRODUCTS} products per upload.",
+                }
+            )
             del grouped[sku]
     return list(grouped.values()), errors

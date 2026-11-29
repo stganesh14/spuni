@@ -1,8 +1,10 @@
 """Admin: categories, products, media, hero banners and launches."""
 
+import json
+from pathlib import PurePosixPath
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 from sqlalchemy import and_, func, or_, select
@@ -10,7 +12,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import DB, Admin, current_admin
-from app.core.config import settings
 from app.core.errors import AppError, Conflict, NotFound
 from app.models import (
     Banner,
@@ -367,27 +368,83 @@ async def bulk_upload_products(
     workbook: Annotated[UploadFile, File()],
     db: DB,
     images: Annotated[list[UploadFile] | None, File()] = None,
+    image_paths: Annotated[str | None, Form()] = None,
 ) -> BulkProductUploadOut:
     workbook_data = await workbook.read(10 * 1024 * 1024 + 1)
     if len(workbook_data) > 10 * 1024 * 1024:
         raise AppError("The Excel workbook must be 10 MB or smaller.", code="file_too_large")
     parsed, errors = bulk_products.parse_workbook(workbook_data)
 
-    image_uploads: dict[str, UploadFile] = {}
-    duplicate_image_names: set[str] = set()
     warnings: list[str] = []
-    for upload in images or []:
-        name = upload.filename or ""
-        if not name or "/" in name or "\\" in name or name in {".", ".."}:
-            warnings.append(f"Ignored an uploaded image with an invalid filename: {name or '(empty filename)'}.")
+    known_skus = {
+        str(item["shared"].get("sku", "")).casefold()
+        for item in parsed
+        if item["shared"].get("sku")
+    }
+    image_uploads: dict[str, UploadFile] = {}
+    duplicate_image_paths: set[str] = set()
+    image_uploads_by_name: dict[str, list[str]] = {}
+    folder_images_by_sku: dict[str, list[dict[str, str]]] = {}
+    image_extensions = {".jpg", ".jpeg", ".png", ".webp"}
+    image_files = images or []
+    if image_paths is not None:
+        try:
+            relative_paths = json.loads(image_paths)
+        except json.JSONDecodeError as exc:
+            raise AppError("The image folder paths could not be read.", code="invalid_image_paths") from exc
+        if (
+            not isinstance(relative_paths, list)
+            or len(relative_paths) != len(image_files)
+            or any(not isinstance(path, str) for path in relative_paths)
+        ):
+            raise AppError("The image folder paths do not match the uploaded files.", code="invalid_image_paths")
+    else:
+        relative_paths = [upload.filename for upload in image_files]
+
+    for upload, relative_path in zip(image_files, relative_paths, strict=True):
+        parts = bulk_products.image_path_parts(relative_path, known_skus)
+        if parts is None:
+            warnings.append(f"Ignored image with an unsupported folder path: {upload.filename or '(empty filename)'}.")
             continue
-        key = name.casefold()
+        filename = parts[-1]
+        if PurePosixPath(filename).suffix.casefold() not in image_extensions:
+            warnings.append(f"Ignored non-image file: {upload.filename or filename}.")
+            continue
+
+        if len(parts) == 1:
+            key = filename.casefold()
+            image_uploads[key] = upload
+            image_uploads_by_name.setdefault(key, []).append(key)
+            continue
+
+        sku_key = parts[0].casefold()
+        if sku_key not in known_skus:
+            warnings.append(f"Ignored images for SKU folder {parts[0]} because it is not in the workbook.")
+            continue
+        if len(parts) == 2:
+            kind, folder = "common", "Common"
+        elif len(parts) == 3:
+            kind = "common" if parts[1].casefold() == "common" else "design"
+            folder = parts[1]
+        elif len(parts) == 4 and parts[1].casefold() == "variants":
+            kind, folder = "variant", parts[2]
+        else:
+            warnings.append(f"Ignored image with an unsupported folder path: {upload.filename or filename}.")
+            continue
+
+        key = "/".join(parts).casefold()
         if key in image_uploads:
-            duplicate_image_names.add(key)
+            duplicate_image_paths.add(key)
         else:
             image_uploads[key] = upload
-    if len(image_uploads) > 3600:
-        raise AppError("Select no more than 3,600 image files.", code="bulk_limit_exceeded")
+        image_uploads_by_name.setdefault(filename.casefold(), []).append(key)
+        folder_images_by_sku.setdefault(sku_key, []).append({
+            "key": key,
+            "kind": kind,
+            "folder": folder,
+            "filename": filename,
+        })
+
     categories = (await db.execute(select(Category))).scalars().all()
     categories_by_id = {category.id: category for category in categories}
     roots_by_slug = {category.slug: category for category in categories if category.parent_id is None}
@@ -453,58 +510,103 @@ async def bulk_upload_products(
             message = exc.message if isinstance(exc, AppError) else str(exc)
             errors.append({"row": row_number, "sku": shared.get("sku"), "message": message})
 
-    referenced = {
-        name.casefold()
-        for _, item, _ in products
-        for name in item["common_images"] + [filename for color in item["colors"] for filename in color["images"]]
-    }
-    unused = sorted(set(image_uploads) - referenced)
-    if unused:
-        warnings.append("Unused image files were ignored: " + ", ".join(unused[:20]))
-    image_bytes: dict[str, bytes] = {}
-    image_issues: dict[str, str] = {
-        name: f"More than one uploaded image is named {image_uploads[name].filename}."
-        for name in duplicate_image_names
-        if name in image_uploads
-    }
-    total_bytes = 0
-    max_image_bytes = settings.max_upload_mb * 1024 * 1024
-    for name in referenced:
-        upload = image_uploads.get(name)
-        if upload is None:
-            image_issues[name] = f"Referenced image {name} was not selected."
-            continue
-        if name in duplicate_image_names:
-            continue
-        data = await upload.read(max_image_bytes + 1)
-        if len(data) > max_image_bytes:
-            image_issues[name] = (
-                f"Image {upload.filename} is too large. Maximum size is {settings.max_upload_mb} MB."
-            )
-            continue
-        total_bytes += len(data)
-        image_bytes[name] = data
-    if total_bytes > 32 * 1024 * 1024:
-        image_issues.update({
-            name: "The referenced image files exceed the 32 MB total upload limit."
-            for name in referenced
-        })
-        image_bytes.clear()
-
+    used_image_paths: set[str] = set()
     created: list[dict[str, object]] = []
     for body, item, row_number in products:
         sku = body.sku
-        image_names = item["common_images"] + [
-            filename for color in item["colors"] for filename in color["images"]
-        ]
-        bad_images = list(dict.fromkeys(
-            name for name in image_names if name.casefold() in image_issues
-        ))
-        if bad_images:
+        image_refs: list[dict[str, str | None]] = []
+        seen_image_refs: set[tuple[str, str]] = set()
+        image_errors: list[str] = []
+
+        def append_image_ref(
+            key: str,
+            alt: str | None,
+            color_name: str | None = None,
+            *,
+            target_refs: list[dict[str, str | None]] = image_refs,
+            seen_refs: set[tuple[str, str]] = seen_image_refs,
+            product_errors: list[str] = image_errors,
+            used_paths: set[str] = used_image_paths,
+        ) -> None:
+            if key in duplicate_image_paths:
+                product_errors.append(f"More than one uploaded file has the path {key}.")
+                return
+            role = color_name.casefold() if color_name else ""
+            identity = (key, role)
+            if identity not in seen_refs:
+                target_refs.append({"key": key, "alt": alt, "color_name": color_name})
+                seen_refs.add(identity)
+                used_paths.add(key)
+
+        def append_legacy_image_ref(
+            name: str,
+            color_name: str | None = None,
+            *,
+            product_errors: list[str] = image_errors,
+            uploads_by_name: dict[str, list[str]] = image_uploads_by_name,
+            add_ref=append_image_ref,
+        ) -> None:
+            matches = uploads_by_name.get(name.casefold(), [])
+            if not matches:
+                product_errors.append(f"Referenced image {name} was not found in the selected folder.")
+            elif len(matches) > 1:
+                product_errors.append(f"More than one uploaded image is named {name}; use unique filenames.")
+            else:
+                add_ref(matches[0], name, color_name)
+
+        for name in item["common_images"]:
+            append_legacy_image_ref(name)
+        for color in item["colors"]:
+            for name in color["images"]:
+                append_legacy_image_ref(name, color["name"])
+
+        design_color_order = {
+            color.name.casefold(): index for index, color in enumerate(body.design_colors)
+        }
+        variant_color_order = {
+            color.name.casefold(): index for index, color in enumerate(body.colors)
+        }
+        folder_images = sorted(
+            folder_images_by_sku.get(sku.casefold(), []),
+            key=lambda image: (
+                {"common": 0, "design": 1, "variant": 2}[image["kind"]],
+                (
+                    design_color_order.get(image["folder"].casefold(), 0)
+                    if image["kind"] == "design"
+                    else variant_color_order.get(image["folder"].casefold(), 0)
+                    if image["kind"] == "variant"
+                    else 0
+                ),
+                image["filename"].casefold(),
+            ),
+        )
+        design_color_names = {color.name.casefold(): color.name for color in body.design_colors}
+        variant_color_names = {color.name.casefold(): color.name for color in body.colors}
+        for image in folder_images:
+            if image["kind"] == "design":
+                color_name = design_color_names.get(image["folder"].casefold())
+                if color_name is None:
+                    image_errors.append(
+                        f"Folder {image['folder']} for SKU {sku} is not listed in design_colors."
+                    )
+                    continue
+                append_image_ref(image["key"], f"{color_name} detail", None)
+            elif image["kind"] == "variant":
+                color_name = variant_color_names.get(image["folder"].casefold())
+                if color_name is None:
+                    image_errors.append(
+                        f"Variant folder {image['folder']} for SKU {sku} does not match a color_name row."
+                    )
+                    continue
+                append_image_ref(image["key"], image["filename"], color_name)
+            else:
+                append_image_ref(image["key"], image["filename"])
+
+        if image_errors:
             errors.append({
                 "row": row_number,
                 "sku": sku,
-                "message": "Image error: " + "; ".join(image_issues[name.casefold()] for name in bad_images),
+                "message": "Image error: " + "; ".join(dict.fromkeys(image_errors)),
             })
             continue
 
@@ -512,31 +614,29 @@ async def bulk_upload_products(
         try:
             async with db.begin_nested():
                 stored_urls: dict[str, str] = {}
-                for name in image_names:
-                    key = name.casefold()
-                    if key not in stored_urls:
-                        stored = await media.store_image_bytes(
-                            image_bytes[key], "products", image_uploads[key].filename or name, db
-                        )
-                        stored_urls[key] = stored.url
+                for image_ref in image_refs:
+                    key = str(image_ref["key"])
+                    if key in stored_urls:
+                        continue
+                    upload = image_uploads[key]
+                    await upload.seek(0)
+                    image_data = await upload.read()
+                    stored = await media.store_image_bytes(
+                        image_data,
+                        "products",
+                        upload.filename or PurePosixPath(key).name,
+                        db,
+                        enforce_size_limit=False,
+                    )
+                    stored_urls[key] = stored.url
                 image_inputs = []
-                is_first_image = True
-                for name in item["common_images"]:
+                for index, image_ref in enumerate(image_refs):
                     image_inputs.append({
-                        "url": stored_urls[name.casefold()],
-                        "alt": "".join(character for character in name if character.isprintable())[:160] or None,
-                        "is_primary": is_first_image,
+                        "url": stored_urls[str(image_ref["key"])],
+                        "alt": image_ref["alt"],
+                        "color_name": image_ref["color_name"],
+                        "is_primary": index == 0,
                     })
-                    is_first_image = False
-                for color in item["colors"]:
-                    for name in color["images"]:
-                        image_inputs.append({
-                            "url": stored_urls[name.casefold()],
-                            "alt": "".join(character for character in name if character.isprintable())[:160] or None,
-                            "color_name": color["name"],
-                            "is_primary": is_first_image,
-                        })
-                        is_first_image = False
                 product_body = ProductIn.model_validate({**body.model_dump(), "images": image_inputs})
                 product = Product(
                     **product_body.model_dump(exclude={"images", "colors", "design_colors"}),
@@ -566,6 +666,10 @@ async def bulk_upload_products(
             })
         if product_result is not None:
             created.append(product_result)
+    unused = sorted(set(image_uploads) - used_image_paths)
+    if unused:
+        names = [image_uploads[key].filename or key for key in unused[:20]]
+        warnings.append("Unused image files were ignored: " + ", ".join(names))
     await db.commit()
     failed_keys = {str(error["sku"]).casefold() for error in errors if error.get("sku")}
     failed_without_sku = sum(1 for error in errors if not error.get("sku"))

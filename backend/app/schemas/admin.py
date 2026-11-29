@@ -113,7 +113,7 @@ class ProductIn(InputModel):
     sort_order: int = Field(default=0, ge=0, le=10000)
     meta_title: SafeText(0, 160) | None = None
     meta_description: SafeText(0, 300) | None = None
-    images: list[ProductImageIn] = Field(default_factory=list, max_length=12)
+    images: list[ProductImageIn] = Field(default_factory=list)
     colors: list[ProductColorIn] = Field(default_factory=list, max_length=30)
     design_colors: list[ProductDesignColorIn] = Field(default_factory=list, max_length=30)
 

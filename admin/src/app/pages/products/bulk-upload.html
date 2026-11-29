@@ -8,8 +8,7 @@
   <div>
     <h2 class="section-title">1. Download the Excel template</h2>
     <p class="muted">
-      The Instructions sheet explains every field, how to list multiple colors, and how to map shared or color-specific
-      images.
+      The Instructions sheet explains child categories, combined design colors, selectable variants, and the SKU image-folder layout.
     </p>
     <button type="button" class="btn btn-ghost" [disabled]="downloading()" (click)="downloadTemplate()">
       {{ downloading() ? 'Preparing template…' : 'Download Excel template' }}
@@ -19,14 +18,14 @@
   <div>
     <h2 class="section-title">2. Fill in product and color rows</h2>
     <p class="muted">
-      Add one row per color (three colors means three rows). Keep the same SKU and product details on every row;
-      change color_name, color_hex and color_images for each color. List multiple images with semicolons. Use existing
-      category slugs.
+      Use child_category_slug when needed. Enter colors combined in one bag in design_colors as
+      <code>Name:#RRGGBB;Name:#RRGGBB</code>. Use color_name and color_hex only for separate shopper-selectable variants.
+      For variants, add one row per option and repeat the same product fields and SKU.
     </p>
   </div>
 
   <div>
-    <h2 class="section-title">3. Select the workbook and images</h2>
+    <h2 class="section-title">3. Select the workbook and image folder</h2>
     <div class="form-grid">
       <label class="stack">
         <span class="small"><strong>Completed .xlsx workbook</strong></span>
@@ -36,10 +35,13 @@
         }
       </label>
       <label class="stack">
-        <span class="small"><strong>Referenced product images</strong></span>
-        <input class="input" type="file" accept="image/jpeg,image/png,image/webp" multiple (change)="selectImages($event)" />
+        <span class="small"><strong>Top-level product image folder</strong></span>
+        <input class="input" type="file" accept="image/jpeg,image/png,image/webp" webkitdirectory directory multiple
+               (change)="selectImages($event)" />
         <span class="muted small">
-          {{ images().length }} image file(s) selected. Use JPEG, PNG or WebP, up to 8 MB each and 32 MB total.
+          {{ images().length }} image file(s) selected. Folder names must use each product SKU. Common and design-color photos
+          go into the same gallery; use a Variants subfolder for selectable variant-specific photos. No application-level
+          folder-size or image-count cap.
         </span>
       </label>
     </div>
